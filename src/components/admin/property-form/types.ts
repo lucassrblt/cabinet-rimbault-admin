@@ -60,6 +60,18 @@ export interface PropertyDocumentData {
   createdAt: string;
 }
 
+// Type pour une pièce détaillée
+export interface PropertyRoomData {
+  id: string;
+  name: string;
+  type: string;
+  surface?: number | null;
+  floor?: number | null;
+  orientation?: string | null;
+  description?: string | null;
+  order: number;
+}
+
 // Type pour les données de l'API
 export interface PropertyApiData {
   id: string;
@@ -72,6 +84,19 @@ export interface PropertyApiData {
   isPublished: boolean;
   isFeatured: boolean;
   isExclusive: boolean;
+  shortDescription?: string | null;
+  availableFrom?: string | null;
+  soldAt?: string | null;
+  siteName?: string | null;
+  sitePresentation?: string | null;
+  locationHint?: string | null;
+  surroundings?: string | null;
+  highlights?: string[];
+  optionLabel?: string | null;
+  optionPrice?: number | null;
+  recentWorks?: string | null;
+  homeOrder?: number | null;
+  rooms_details?: PropertyRoomData[] | null;
   finance?: {
     price: number;
     charges?: number | null;
@@ -80,6 +105,13 @@ export interface PropertyApiData {
     honorairesType?: string | null;
     honorairesPct?: number | null;
     taxeFonciere?: number | null;
+    chargesType?: string | null;
+    depot?: number | null;
+    tenantFees?: number | null;
+    inventoryFees?: number | null;
+    occupancyStatus?: string | null;
+    currentRent?: number | null;
+    leaseEndDate?: string | null;
   } | null;
   location?: {
     address: string;
@@ -100,6 +132,14 @@ export interface PropertyApiData {
     totalFloors?: number | null;
     yearBuilt?: number | null;
     renovatedYear?: number | null;
+    roomsLabel?: string | null;
+    surfaceCarrez?: number | null;
+    surfaceJardin?: number | null;
+    levelsCount?: number | null;
+    toiletsSeparate?: boolean;
+    kitchenType?: string | null;
+    orientation?: string | null;
+    viewType?: string | null;
   } | null;
   amenities?: {
     hasBalcony?: boolean;
@@ -111,6 +151,13 @@ export interface PropertyApiData {
     hasCellar?: boolean;
     hasElevator?: boolean;
     hasPool?: boolean;
+    parkingType?: string | null;
+    cellarLocation?: string | null;
+    hasBikeStorage?: boolean;
+    hasDressing?: boolean;
+    hasGuardian?: boolean;
+    isFurnished?: boolean;
+    floorPlanUrl?: string | null;
   } | null;
   energy?: {
     energyClass?: string | null;
@@ -124,12 +171,15 @@ export interface PropertyApiData {
     dateReferenceEnergie?: string | null;
     heatingType?: string | null;
     heatingEnergy?: string | null;
+    hotWaterType?: string | null;
+    dpeDate?: string | null;
   } | null;
   copro?: {
     isInCopro?: boolean;
     coprLots?: number | null;
     coprCharges?: number | null;
     coprProcedure?: boolean;
+    coprProcedureDetails?: string | null;
   } | null;
   images?: PropertyImageData[] | null;
   documents?: PropertyDocumentData[] | null;
@@ -171,7 +221,7 @@ export interface PropertyFormProps {
 }
 
 // Types pour les étapes
-export type StepId = "general" | "details" | "dpe" | "images";
+export type StepId = "general" | "details" | "dpe" | "site" | "images";
 
 export interface FormStep {
   id: StepId;

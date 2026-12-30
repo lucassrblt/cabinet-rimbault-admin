@@ -3,6 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
 import { Prisma, TransactionType } from "@prisma/client";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
+import {
+  PropertyInputError,
+  checkHomeLimits,
+  propertyDates,
+  propertyRooms,
+  propertySiteFields,
+} from "@/lib/property-write";
 
 // GET /api/properties - Liste des annonces
 export async function GET(request: Request) {
@@ -113,11 +120,21 @@ export async function POST(request: Request) {
       amenities,
       energy,
       copro,
+      rooms_details,
       ...propertyData
     } = body;
 
+    const siteFields = propertySiteFields(propertyData);
+    const dates = propertyDates(propertyData);
+    const rooms = propertyRooms(rooms_details);
+
     // Création avec transaction pour assurer la cohérence
     const property = await prisma.$transaction(async (tx) => {
+      await checkHomeLimits(tx, {
+        isFeatured: propertyData.isFeatured,
+        homeOrder: siteFields.homeOrder,
+      });
+
       // Créer la propriété principale
       const newProperty = await tx.property.create({
         data: {
@@ -131,9 +148,10 @@ export async function POST(request: Request) {
           status: propertyData.status || "DISPONIBLE",
           condition: propertyData.condition,
           standing: propertyData.standing,
-          availableFrom: propertyData.availableFrom
-            ? new Date(propertyData.availableFrom)
-            : null,
+          ...siteFields,
+          ...dates,
+          publishedAt:
+            dates.publishedAt ?? (propertyData.isPublished ? new Date() : null),
           isPublished: propertyData.isPublished || false,
           isFeatured: propertyData.isFeatured || false,
           isExclusive: propertyData.isExclusive || false,
@@ -176,6 +194,12 @@ export async function POST(request: Request) {
       if (copro) {
         await tx.propertyCopro.create({
           data: { ...copro, propertyId: newProperty.id },
+        });
+      }
+
+      if (rooms?.length) {
+        await tx.propertyRoom.createMany({
+          data: rooms.map((room) => ({ ...room, propertyId: newProperty.id })),
         });
       }
 
@@ -239,11 +263,16 @@ export async function POST(request: Request) {
         copro: true,
         images: true,
         documents: true,
+        rooms_details: { orderBy: { order: "asc" } },
       },
     });
 
     return NextResponse.json(fullProperty, { status: 201 });
   } catch (error) {
+    if (error instanceof PropertyInputError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
     console.error("Error creating property:", error);
 
     if (error instanceof Error && error.message.includes("Unique constraint")) {

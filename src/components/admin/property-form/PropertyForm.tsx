@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { ArrowLeft, ArrowRight, Save, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -11,7 +10,8 @@ import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 
 // Local imports
-import { propertyFormSchema } from "./schema";
+import { propertyFormResolver } from "./resolver";
+import { isEnergyOptional } from "./schema";
 import {
   FORM_STEPS,
   STEP_REQUIRED_FIELDS,
@@ -28,6 +28,7 @@ import type {
 import { GeneralInfoStep } from "./steps/GeneralInfoStep";
 import { DetailsStep } from "./steps/DetailsStep";
 import { EnergyStep } from "./steps/EnergyStep";
+import { SiteStep } from "./steps/SiteStep";
 import { ImagesStep } from "./steps/ImagesStep";
 
 export function PropertyForm({
@@ -46,6 +47,9 @@ export function PropertyForm({
     initialData?.images || [],
   );
 
+  // Plan choisi, envoyé à l'enregistrement
+  const [floorPlan, setFloorPlan] = useState<File | null>(null);
+
   // État pour la navigation par étapes
   const [currentStep, setCurrentStep] = useState<number>(0);
 
@@ -55,7 +59,7 @@ export function PropertyForm({
   const [previewGesUrl, setPreviewGesUrl] = useState<string | null>(null);
 
   const form = useForm<PropertyFormData>({
-    resolver: zodResolver(propertyFormSchema),
+    resolver: propertyFormResolver,
     defaultValues: initialData
       ? apiDataToFormData(initialData)
       : DEFAULT_FORM_VALUES,
@@ -140,13 +144,12 @@ export function PropertyForm({
     const gesValue = form.getValues("gesValue");
 
     if (energyClass === "VIERGE" || gesClass === "VIERGE") {
-      toast({
-        title: "Classe invalide",
-        description:
-          "Les classes DPE et GES ne peuvent pas être 'Vierge' pour générer les labels.",
-        variant: "destructive",
-      });
-      return false;
+      return true;
+    }
+
+    // Local commercial ou classe vierge : pas d'étiquette à dessiner.
+    if (!energyClass || !energyValue || !gesClass || !gesValue) {
+      return true;
     }
 
     setIsGeneratingLabels(true);
@@ -214,10 +217,10 @@ export function PropertyForm({
       return;
     }
 
-    // Si on est sur l'étape DPE (step 2), générer automatiquement les étiquettes
-    if (currentStep === 2) {
+    // En quittant l'étape DPE, générer automatiquement les étiquettes
+    if (FORM_STEPS[currentStep].id === "dpe") {
       const success = await generateEnergyLabels();
-      if (!success) {
+      if (!success && !isEnergyOptional(form.getValues())) {
         return;
       }
     }
@@ -290,7 +293,10 @@ export function PropertyForm({
           url: img.url,
           filename: img.filename,
           size: img.size,
-          alt: img.filename.replace(/\.[^/.]+$/, ""),
+          width: img.width,
+          height: img.height,
+          // La description se saisit ensuite ; le nom du fichier n'en est pas une.
+          alt: "",
         })),
       }),
     });
@@ -381,6 +387,82 @@ export function PropertyForm({
     [propertyId, toast],
   );
 
+  // Changer l'ordre des photos : l'affichage bouge tout de suite, et revient en
+  // arrière si l'enregistrement échoue.
+  const moveImage = useCallback(
+    async (imageId: string, offset: -1 | 1) => {
+      if (!propertyId) return;
+      const from = existingImages.findIndex((img) => img.id === imageId);
+      const to = from + offset;
+      if (from < 0 || to < 0 || to >= existingImages.length) return;
+
+      const reordered = [...existingImages];
+      [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+      setExistingImages(reordered);
+
+      try {
+        const response = await fetch(`/api/properties/${propertyId}/images`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageIds: reordered.map((img) => img.id) }),
+        });
+        if (!response.ok) throw new Error("Erreur lors de la mise à jour");
+      } catch (error) {
+        console.error("Error moving image:", error);
+        setExistingImages(existingImages);
+        toast({
+          title: "Erreur",
+          description: "Impossible de changer l'ordre des photos.",
+          variant: "destructive",
+        });
+      }
+    },
+    [propertyId, existingImages, toast],
+  );
+
+  // Enregistrer la description d'une photo
+  const describeImage = useCallback(
+    async (imageId: string, alt: string) => {
+      if (!propertyId) return;
+
+      try {
+        const response = await fetch(`/api/properties/${propertyId}/images`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageId, alt }),
+        });
+        if (!response.ok) throw new Error("Erreur lors de la mise à jour");
+        setExistingImages((prev) =>
+          prev.map((img) => (img.id === imageId ? { ...img, alt } : img)),
+        );
+      } catch (error) {
+        console.error("Error describing image:", error);
+        toast({
+          title: "Erreur",
+          description: "Impossible d'enregistrer la description de la photo.",
+          variant: "destructive",
+        });
+      }
+    },
+    [propertyId, toast],
+  );
+
+  // Enregistrement refusé : revenir à la première étape en erreur
+  const onInvalid = (errors: FieldErrors<PropertyFormData>) => {
+    const step = FORM_STEPS.findIndex(({ id }) =>
+      STEP_REQUIRED_FIELDS[id].some((field) => errors[field]),
+    );
+    if (step >= 0) setCurrentStep(step);
+    toast({
+      title: "Champs à corriger",
+      description:
+        step >= 0
+          ? `Vérifiez l'étape « ${FORM_STEPS[step].label} ».`
+          : `Vérifiez : ${Object.keys(errors).join(", ")}.`,
+      variant: "destructive",
+    });
+  };
+
   // Soumission du formulaire
   async function onSubmit(data: PropertyFormData) {
     if (
@@ -399,6 +481,15 @@ export function PropertyForm({
     setIsLoading(true);
     try {
       const apiData = formDataToApiData(data);
+
+      if (floorPlan) {
+        const { uploadFloorPlan } = await import("@/lib/image-upload");
+        const url = await uploadFloorPlan(floorPlan, data.reference);
+        apiData.amenities.floorPlanUrl = url;
+        // Gardé en cas d'échec plus loin : le plan n'est pas renvoyé deux fois.
+        form.setValue("floorPlanUrl", url);
+        setFloorPlan(null);
+      }
 
       const url =
         mode === "edit" ? `/api/properties/${propertyId}` : "/api/properties";
@@ -490,17 +581,17 @@ export function PropertyForm({
 
   // Rendu des étapes
   const renderStep = () => {
-    switch (currentStep) {
-      case 0:
+    switch (FORM_STEPS[currentStep].id) {
+      case "general":
         return (
           <GeneralInfoStep
             form={form}
             initialAddress={initialData?.location?.address}
           />
         );
-      case 1:
+      case "details":
         return <DetailsStep form={form} />;
-      case 2:
+      case "dpe":
         return (
           <EnergyStep
             form={form}
@@ -514,7 +605,15 @@ export function PropertyForm({
             setIsGeneratingLabels={setIsGeneratingLabels}
           />
         );
-      case 3:
+      case "site":
+        return (
+          <SiteStep
+            form={form}
+            floorPlan={floorPlan}
+            setFloorPlan={setFloorPlan}
+          />
+        );
+      case "images":
         return (
           <ImagesStep
             form={form}
@@ -523,6 +622,8 @@ export function PropertyForm({
             setNewImages={setNewImages}
             onDeleteImage={deleteExistingImage}
             onSetMainImage={setMainImage}
+            onMoveImage={moveImage}
+            onDescribeImage={describeImage}
           />
         );
       default:
@@ -556,7 +657,7 @@ export function PropertyForm({
       </div>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
           {/* Indicateur d'étapes */}
           <div className="bg-secondary/95 p-1 rounded-lg">
             <div className="flex">

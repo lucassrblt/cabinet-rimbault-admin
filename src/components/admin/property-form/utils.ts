@@ -1,4 +1,11 @@
+import { ROOM_TYPE_OPTIONS } from "./constants";
 import type { PropertyApiData, PropertyFormData } from "./types";
+
+// Un champ de saisie de date attend AAAA-MM-JJ, l'API renvoie de l'ISO.
+const toDateInput = (value?: string | null) =>
+  value ? String(value).slice(0, 10) : "";
+const toIsoDate = (value?: string | null) =>
+  value ? new Date(value).toISOString() : null;
 
 // Fonction pour transformer les données de l'API vers le formulaire
 export function apiDataToFormData(
@@ -20,6 +27,30 @@ export function apiDataToFormData(
     isPublished: data.isPublished,
     isFeatured: data.isFeatured,
     isExclusive: data.isExclusive,
+    availableFrom: toDateInput(data.availableFrom),
+    soldAt: toDateInput(data.soldAt),
+
+    // Site internet
+    siteName: data.siteName,
+    shortDescription: data.shortDescription,
+    sitePresentation: data.sitePresentation,
+    locationHint: data.locationHint,
+    surroundings: data.surroundings,
+    highlight1: data.highlights?.[0],
+    highlight2: data.highlights?.[1],
+    highlight3: data.highlights?.[2],
+    optionLabel: data.optionLabel,
+    optionPrice: data.optionPrice,
+    recentWorks: data.recentWorks,
+    homeOrder: data.homeOrder,
+    roomDetails: (data.rooms_details ?? []).map((room) => ({
+      type: room.type,
+      name: room.name,
+      surface: room.surface,
+      description: room.description,
+      floor: room.floor,
+      orientation: room.orientation,
+    })),
 
     // Finance
     price: data.finance?.price ?? 0,
@@ -29,6 +60,13 @@ export function apiDataToFormData(
     honorairesType: data.finance?.honorairesType,
     honorairesPct: data.finance?.honorairesPct,
     taxeFonciere: data.finance?.taxeFonciere,
+    chargesType: data.finance?.chargesType as PropertyFormData["chargesType"],
+    depot: data.finance?.depot,
+    tenantFees: data.finance?.tenantFees,
+    inventoryFees: data.finance?.inventoryFees,
+    occupancyStatus: data.finance?.occupancyStatus,
+    currentRent: data.finance?.currentRent,
+    leaseEndDate: toDateInput(data.finance?.leaseEndDate),
 
     // Location
     address: data.location?.address ?? "",
@@ -49,6 +87,14 @@ export function apiDataToFormData(
     totalFloors: data.characteristics?.totalFloors,
     yearBuilt: data.characteristics?.yearBuilt,
     renovatedYear: data.characteristics?.renovatedYear,
+    roomsLabel: data.characteristics?.roomsLabel,
+    surfaceCarrez: data.characteristics?.surfaceCarrez,
+    surfaceJardin: data.characteristics?.surfaceJardin,
+    levelsCount: data.characteristics?.levelsCount,
+    toiletsSeparate: data.characteristics?.toiletsSeparate ?? false,
+    kitchenType: data.characteristics?.kitchenType,
+    orientation: data.characteristics?.orientation,
+    viewType: data.characteristics?.viewType,
 
     // Équipements
     hasBalcony: data.amenities?.hasBalcony ?? false,
@@ -60,19 +106,25 @@ export function apiDataToFormData(
     hasCellar: data.amenities?.hasCellar ?? false,
     hasElevator: data.amenities?.hasElevator ?? false,
     hasPool: data.amenities?.hasPool ?? false,
+    parkingType: data.amenities?.parkingType,
+    cellarLocation: data.amenities?.cellarLocation,
+    hasBikeStorage: data.amenities?.hasBikeStorage ?? false,
+    hasDressing: data.amenities?.hasDressing ?? false,
+    hasGuardian: data.amenities?.hasGuardian ?? false,
+    isFurnished: data.amenities?.isFurnished ?? false,
+    floorPlanUrl: data.amenities?.floorPlanUrl,
 
     // Énergie
     energyClass: data.energy?.energyClass as PropertyFormData["energyClass"],
-    energyValue: data.energy?.energyValue ?? 0,
+    energyValue: data.energy?.energyValue ?? null,
     finalEnergyValue: data.energy?.finalEnergyValue ?? null,
     gesClass: data.energy?.gesClass as PropertyFormData["gesClass"],
-    gesValue: data.energy?.gesValue ?? 0,
+    gesValue: data.energy?.gesValue ?? null,
     annualEnergyCostMin: data.energy?.annualEnergyCostMin ?? undefined,
     annualEnergyCostMax: data.energy?.annualEnergyCostMax ?? undefined,
-    // Un champ de saisie de date attend AAAA-MM-JJ, l'API renvoie de l'ISO.
-    dateReferenceEnergie: data.energy?.dateReferenceEnergie
-      ? String(data.energy.dateReferenceEnergie).slice(0, 10)
-      : "",
+    dateReferenceEnergie: toDateInput(data.energy?.dateReferenceEnergie),
+    dpeDate: toDateInput(data.energy?.dpeDate),
+    hotWaterType: data.energy?.hotWaterType,
     heatingType: data.energy?.heatingType as PropertyFormData["heatingType"],
     heatingEnergy: data.energy
       ?.heatingEnergy as PropertyFormData["heatingEnergy"],
@@ -84,6 +136,7 @@ export function apiDataToFormData(
     coprLots: data.copro?.coprLots,
     coprCharges: data.copro?.coprCharges,
     coprProcedure: data.copro?.coprProcedure ?? false,
+    coprProcedureDetails: data.copro?.coprProcedureDetails,
   };
 }
 
@@ -111,15 +164,49 @@ export function formDataToApiData(data: PropertyFormData) {
     isPublished: data.isPublished,
     isFeatured: data.isFeatured,
     isExclusive: data.isExclusive,
+    availableFrom: toIsoDate(data.availableFrom),
+    soldAt: toIsoDate(data.soldAt),
+
+    siteName: data.siteName || null,
+    shortDescription: data.shortDescription || null,
+    sitePresentation: data.sitePresentation || null,
+    locationHint: data.locationHint || null,
+    surroundings: data.surroundings || null,
+    highlights: [data.highlight1, data.highlight2, data.highlight3].filter(
+      (text): text is string => Boolean(text?.trim()),
+    ),
+    optionLabel: data.optionLabel || null,
+    optionPrice: data.optionPrice || null,
+    recentWorks: data.recentWorks || null,
+    homeOrder: data.homeOrder || null,
+    rooms_details: (data.roomDetails ?? []).map((room) => ({
+      ...room,
+      // Sans nom saisi, la pièce prend celui de son type.
+      name:
+        room.name?.trim() ||
+        ROOM_TYPE_OPTIONS.find((option) => option.value === room.type)?.label,
+      surface: room.surface || null,
+      description: room.description || null,
+    })),
 
     finance: {
       price: data.price,
       charges: data.charges || null,
-      chargesIncluses: data.chargesIncluses,
+      // Le formulaire demande le loyer d'une location charges comprises.
+      chargesIncluses:
+        data.transactionType === "LOCATION" ? true : data.chargesIncluses,
       honoraires: data.honoraires || null,
       honorairesType: data.honorairesType || null,
       honorairesPct: data.honorairesPct || null,
       taxeFonciere: data.taxeFonciere || null,
+      chargesType: data.chargesType || null,
+      depot: data.depot ?? null,
+      // Un montant nul reste un montant saisi : le locataire ne paie rien.
+      tenantFees: data.tenantFees ?? null,
+      inventoryFees: data.inventoryFees ?? null,
+      occupancyStatus: data.occupancyStatus || null,
+      currentRent: data.currentRent || null,
+      leaseEndDate: toIsoDate(data.leaseEndDate),
     },
 
     location: {
@@ -142,6 +229,14 @@ export function formDataToApiData(data: PropertyFormData) {
       totalFloors: data.totalFloors || null,
       yearBuilt: data.yearBuilt || null,
       renovatedYear: data.renovatedYear || null,
+      roomsLabel: data.roomsLabel || null,
+      surfaceCarrez: data.surfaceCarrez || null,
+      surfaceJardin: data.surfaceJardin || null,
+      levelsCount: data.levelsCount || null,
+      toiletsSeparate: data.toiletsSeparate,
+      kitchenType: data.kitchenType || null,
+      orientation: data.orientation || null,
+      viewType: data.viewType || null,
     },
 
     amenities: {
@@ -154,20 +249,27 @@ export function formDataToApiData(data: PropertyFormData) {
       hasCellar: data.hasCellar,
       hasElevator: data.hasElevator,
       hasPool: data.hasPool,
+      parkingType: data.parkingType || null,
+      cellarLocation: data.cellarLocation || null,
+      hasBikeStorage: data.hasBikeStorage,
+      hasDressing: data.hasDressing,
+      hasGuardian: data.hasGuardian,
+      isFurnished: data.isFurnished,
+      floorPlanUrl: data.floorPlanUrl || null,
     },
 
     energy: {
-      energyClass: data.energyClass,
-      energyValue: data.energyValue,
+      energyClass: data.energyClass || null,
+      energyValue: data.energyValue || null,
       finalEnergyValue: data.finalEnergyValue || null,
-      gesClass: data.gesClass,
-      gesValue: data.gesValue,
+      gesClass: data.gesClass || null,
+      gesValue: data.gesValue || null,
       // `?? null` et non `|| null` : un montant nul reste un montant saisi.
       annualEnergyCostMin: data.annualEnergyCostMin ?? null,
       annualEnergyCostMax: data.annualEnergyCostMax ?? null,
-      dateReferenceEnergie: data.dateReferenceEnergie
-        ? new Date(data.dateReferenceEnergie).toISOString()
-        : null,
+      dateReferenceEnergie: toIsoDate(data.dateReferenceEnergie),
+      dpeDate: toIsoDate(data.dpeDate),
+      hotWaterType: data.hotWaterType || null,
       heatingType: data.heatingType || null,
       heatingEnergy: data.heatingEnergy || null,
       // Note: dpeImageUrl et gesImageUrl sont maintenant gérés via PropertyDocument
@@ -178,6 +280,7 @@ export function formDataToApiData(data: PropertyFormData) {
       coprLots: data.coprLots || null,
       coprCharges: data.coprCharges || null,
       coprProcedure: data.coprProcedure,
+      coprProcedureDetails: data.coprProcedureDetails || null,
     },
   };
 }

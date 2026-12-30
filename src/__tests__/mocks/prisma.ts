@@ -55,6 +55,7 @@ export const mockPrismaClient = {
   propertyRoom: {
     findMany: vi.fn(),
     create: vi.fn(),
+    createMany: vi.fn(),
     delete: vi.fn(),
     deleteMany: vi.fn(),
   },

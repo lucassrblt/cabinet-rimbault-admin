@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useToast } from "@/hooks/use-toast"
+import { LEAD_SUBJECTS as subjectConfig, visitorName } from "@/lib/visitor-requests"
 
 interface LeadData {
   id: string
@@ -38,11 +39,11 @@ interface LeadData {
   propertyReference: string | null
   profile: string | null
   financing: string | null
-  firstName: string
+  firstName: string | null
   lastName: string
-  email: string
+  email: string | null
   phone: string | null
-  message: string
+  message: string | null
   status: string
   createdAt: string
 }
@@ -52,14 +53,6 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   EN_COURS: { label: "En cours", className: "bg-amber-50 text-amber-700 border-amber-200" },
   TRAITE: { label: "Traité", className: "bg-green-50 text-green-700 border-green-200" },
   ARCHIVE: { label: "Archivé", className: "bg-muted text-muted-foreground border-border" },
-}
-
-const subjectConfig: Record<string, { label: string; className: string }> = {
-  BIEN_SALE: { label: "Bien à vendre", className: "bg-violet-50 text-violet-700 border-violet-200" },
-  BIEN_RENT: { label: "Bien à louer", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  ESTIMATION: { label: "Estimation", className: "bg-orange-50 text-orange-700 border-orange-200" },
-  APPOINTMENT: { label: "Rendez-vous", className: "bg-cyan-50 text-cyan-700 border-cyan-200" },
-  OTHER: { label: "Autre", className: "bg-slate-50 text-slate-700 border-slate-200" },
 }
 
 function formatDate(dateString: string) {
@@ -115,8 +108,8 @@ export default function LeadsPage() {
   const filteredLeads = leads.filter((lead) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
-      const matchesName = `${lead.firstName} ${lead.lastName}`.toLowerCase().includes(query)
-      const matchesEmail = lead.email.toLowerCase().includes(query)
+      const matchesName = visitorName(lead).toLowerCase().includes(query)
+      const matchesEmail = lead.email?.toLowerCase().includes(query)
       const matchesPhone = lead.phone?.includes(query)
       const matchesRef = lead.propertyReference?.toLowerCase().includes(query)
       if (!matchesName && !matchesEmail && !matchesPhone && !matchesRef) return false
@@ -133,7 +126,7 @@ export default function LeadsPage() {
 
     const leadToDelete = leads.find((l) => l.id === leadId)
 
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer la demande de ${leadToDelete?.firstName} ${leadToDelete?.lastName} ?`)) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer la demande de ${visitorName(leadToDelete ?? {})} ?`)) {
       return
     }
 
@@ -268,11 +261,11 @@ export default function LeadsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tous les sujets</SelectItem>
-                <SelectItem value="BIEN_SALE">Bien à vendre</SelectItem>
-                <SelectItem value="BIEN_RENT">Bien à louer</SelectItem>
-                <SelectItem value="ESTIMATION">Estimation</SelectItem>
-                <SelectItem value="APPOINTMENT">Rendez-vous</SelectItem>
-                <SelectItem value="OTHER">Autre</SelectItem>
+                {Object.entries(subjectConfig).map(([value, { label }]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Button variant="outline" className="shrink-0">
@@ -335,14 +328,16 @@ export default function LeadsPage() {
                       {formatDate(lead.createdAt)}
                     </TableCell>
                     <TableCell className="font-medium text-foreground">
-                      {lead.firstName} {lead.lastName}
+                      {visitorName(lead)}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm text-muted-foreground flex items-center gap-1">
-                          <Mail className="h-3 w-3" />
-                          {lead.email}
-                        </span>
+                        {lead.email && (
+                          <span className="text-sm text-muted-foreground flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {lead.email}
+                          </span>
+                        )}
                         {lead.phone && (
                           <span className="text-sm text-muted-foreground flex items-center gap-1">
                             <Phone className="h-3 w-3" />

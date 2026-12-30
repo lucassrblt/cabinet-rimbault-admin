@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { prisma } from "@/lib/prisma"
+import { LEAD_SUBJECTS, evaluationTypeLabel, visitorName } from "@/lib/visitor-requests"
 import { PropertyStatus, PropertyType, TransactionType } from "@prisma/client"
 
 // Fonction pour formater le prix
@@ -105,16 +106,16 @@ export default async function DashboardPage() {
     ...recentLeads.map((l) => ({
       id: l.id,
       type: "lead" as const,
-      name: `${l.firstName} ${l.lastName}`,
-      detail: l.subject,
+      name: visitorName(l),
+      detail: LEAD_SUBJECTS[l.subject]?.label ?? l.subject,
       status: l.status,
       createdAt: l.createdAt,
     })),
     ...recentEvaluations.map((e) => ({
       id: e.id,
       type: "evaluation" as const,
-      name: `${e.firstName} ${e.lastName}`,
-      detail: e.propertyType,
+      name: visitorName(e),
+      detail: evaluationTypeLabel(e.propertyType),
       status: e.status,
       createdAt: e.createdAt,
     })),

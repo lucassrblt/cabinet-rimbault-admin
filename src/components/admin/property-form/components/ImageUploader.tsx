@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback } from "react"
-import { ImagePlus, X, Star, Trash2 } from "lucide-react"
+import { ArrowLeft, ArrowRight, ImagePlus, X, Star, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import type { PropertyImageData } from "../types"
 
 interface ImageUploaderProps {
@@ -12,6 +13,8 @@ interface ImageUploaderProps {
   setNewImages: React.Dispatch<React.SetStateAction<File[]>>
   onDeleteImage: (imageId: string) => Promise<void>
   onSetMainImage: (imageId: string) => Promise<void>
+  onMoveImage: (imageId: string, offset: -1 | 1) => Promise<void>
+  onDescribeImage: (imageId: string, alt: string) => Promise<void>
   maxImages?: number
 }
 
@@ -21,6 +24,8 @@ export function ImageUploader({
   setNewImages,
   onDeleteImage,
   onSetMainImage,
+  onMoveImage,
+  onDescribeImage,
   maxImages = 20,
 }: ImageUploaderProps) {
   const { toast } = useToast()
@@ -111,9 +116,13 @@ export function ImageUploader({
         {existingImages.length > 0 && (
           <div className="space-y-3">
             <h4 className="text-sm font-medium text-foreground">Images enregistrées</h4>
+            <p className="text-xs text-muted-foreground">
+              L&apos;ordre et les descriptions sont enregistrés tout de suite. La description aide les visiteurs malvoyants et les moteurs de recherche.
+            </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {existingImages.map((image) => (
-                <div key={image.id} className="relative group aspect-square rounded-lg overflow-hidden border border-border">
+              {existingImages.map((image, index) => (
+                <div key={image.id} className="space-y-2">
+                <div className="relative group aspect-square rounded-lg overflow-hidden border border-border">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={image.url}
@@ -146,6 +155,44 @@ export function ImageUploader({
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Avancer la photo ${index + 1}`}
+                    disabled={index === 0}
+                    onClick={() => onMoveImage(image.id, -1)}
+                    className="rounded p-1.5 hover:bg-muted disabled:opacity-30"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <span className="flex-1 text-center text-xs text-muted-foreground">{index + 1}</span>
+                  <button
+                    type="button"
+                    aria-label={`Reculer la photo ${index + 1}`}
+                    disabled={index === existingImages.length - 1}
+                    onClick={() => onMoveImage(image.id, 1)}
+                    className="rounded p-1.5 hover:bg-muted disabled:opacity-30"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+                <Input
+                  aria-label={`Description de la photo ${index + 1}`}
+                  placeholder="Séjour avec bow-window"
+                  defaultValue={image.alt ?? ""}
+                  onKeyDown={(e) => {
+                    // Entrée enregistre la description, pas toute l'annonce.
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const alt = e.target.value.trim()
+                    if (alt !== (image.alt ?? "")) onDescribeImage(image.id, alt)
+                  }}
+                />
                 </div>
               ))}
             </div>

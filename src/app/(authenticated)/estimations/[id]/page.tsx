@@ -21,6 +21,7 @@ import {
   Waves,
   User,
   FileText,
+  MessageSquare,
   CheckCircle2,
   Clock,
   Archive,
@@ -45,11 +46,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import {
+  CONDITION_LABELS,
+  evaluationTypeLabel,
+  visitorName,
+} from "@/lib/visitor-requests";
 
 interface EvaluationData {
   id: string;
   propertyType: string;
-  postalCode: string;
+  postalCode: string | null;
   address: string | null;
   surface: string | null;
   levels: string | null;
@@ -64,10 +70,14 @@ interface EvaluationData {
   hasBalcony: boolean;
   hasTerrace: boolean;
   situation: string;
-  firstName: string;
+  firstName: string | null;
   lastName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
+  message: string | null;
+  condition: string | null;
+  timeframe: string | null;
+  intent: string | null;
   status: string;
   notes: string | null;
   createdAt: string;
@@ -113,16 +123,6 @@ const situationConfig: Record<string, { label: string; className: string }> = {
     label: "Simple renseignement",
     className: "bg-slate-50 text-slate-700 border-slate-200",
   },
-};
-
-const propertyTypeLabels: Record<string, string> = {
-  appartement: "Appartement",
-  maison: "Maison",
-  villa: "Villa",
-  studio: "Studio",
-  loft: "Loft",
-  penthouse: "Penthouse",
-  autre: "Autre",
 };
 
 function formatDate(dateString: string) {
@@ -304,7 +304,7 @@ export default function EstimationDetailPage({
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold text-foreground">
-                Demande de {evaluation.firstName} {evaluation.lastName}
+                Demande de {visitorName(evaluation)}
               </h1>
               <Badge
                 variant="outline"
@@ -350,8 +350,7 @@ export default function EstimationDetailPage({
                     Type de bien
                   </p>
                   <p className="text-lg font-semibold text-foreground">
-                    {propertyTypeLabels[evaluation.propertyType] ||
-                      evaluation.propertyType}
+                    {evaluationTypeLabel(evaluation.propertyType)}
                   </p>
                 </div>
                 <div className="space-y-1">
@@ -360,7 +359,7 @@ export default function EstimationDetailPage({
                   </p>
                   <p className="text-lg font-semibold text-foreground flex items-center gap-2">
                     <MapPin className="h-4 w-4 text-primary" />
-                    {evaluation.postalCode}
+                    {evaluation.postalCode || "Non renseigné"}
                   </p>
                 </div>
               </div>
@@ -480,6 +479,50 @@ export default function EstimationDetailPage({
             </CardContent>
           </Card>
 
+          {/* Message et projet */}
+          {(evaluation.message ||
+            evaluation.condition ||
+            evaluation.timeframe ||
+            evaluation.intent) && (
+            <Card className="shadow-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageSquare className="h-5 w-5 text-primary" />
+                  Message et projet
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {evaluation.message && (
+                  <p className="rounded-lg bg-muted/50 p-4 text-foreground whitespace-pre-wrap">
+                    {evaluation.message}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    {
+                      label: "État du bien",
+                      value:
+                        evaluation.condition &&
+                        (CONDITION_LABELS[evaluation.condition] ??
+                          evaluation.condition),
+                    },
+                    { label: "Délai", value: evaluation.timeframe },
+                    { label: "Intention", value: evaluation.intent },
+                  ]
+                    .filter((row) => row.value)
+                    .map((row) => (
+                      <div key={row.label} className="space-y-1">
+                        <p className="text-sm font-medium text-muted-foreground">
+                          {row.label}
+                        </p>
+                        <p className="text-foreground">{row.value}</p>
+                      </div>
+                    ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Notes internes */}
           <Card className="shadow-card">
             <CardHeader>
@@ -537,13 +580,14 @@ export default function EstimationDetailPage({
                   Nom complet
                 </p>
                 <p className="text-lg font-semibold text-foreground">
-                  {evaluation.firstName} {evaluation.lastName}
+                  {visitorName(evaluation)}
                 </p>
               </div>
 
               <Separator />
 
               <div className="space-y-3">
+                {evaluation.email && (
                 <a
                   href={`mailto:${evaluation.email}`}
                   className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
@@ -558,6 +602,7 @@ export default function EstimationDetailPage({
                     </p>
                   </div>
                 </a>
+                )}
 
                 {evaluation.phone && (
                   <a
@@ -580,12 +625,14 @@ export default function EstimationDetailPage({
               <Separator />
 
               <div className="flex gap-2">
+                {evaluation.email && (
                 <Button variant="outline" className="flex-1" asChild>
                   <a href={`mailto:${evaluation.email}`}>
                     <Mail className="mr-2 h-4 w-4" />
                     Email
                   </a>
                 </Button>
+                )}
                 {evaluation.phone && (
                   <Button variant="outline" className="flex-1" asChild>
                     <a href={`tel:${evaluation.phone}`}>

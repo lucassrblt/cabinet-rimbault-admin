@@ -42,6 +42,23 @@ export async function compressImage(file: File): Promise<File> {
 }
 
 /**
+ * Dimensions d'une image en pixels, telle qu'elle est envoyée. Facultatives :
+ * un format que le navigateur ne sait pas lire n'empêche pas l'envoi.
+ */
+export async function readImageSize(
+  file: File
+): Promise<{ width: number | null; height: number | null }> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const size = { width: bitmap.width, height: bitmap.height }
+    bitmap.close()
+    return size
+  } catch {
+    return { width: null, height: null }
+  }
+}
+
+/**
  * Type pour les réponses de l'API de signed URLs
  */
 interface SignedUrlResponse {
@@ -128,6 +145,14 @@ async function uploadWithSignedUrl(
   }
 }
 
+interface UploadedImage {
+  url: string
+  filename: string
+  size: number
+  width: number | null
+  height: number | null
+}
+
 /**
  * Upload multiple images en parallèle avec signed URLs
  * Flow: Backend génère signed URLs → Frontend upload directement → Retourne les infos
@@ -137,10 +162,10 @@ export async function uploadMultipleImages(
   propertyReference: string,
   onOverallProgress?: (uploaded: number, total: number) => void
 ): Promise<{
-  uploaded: Array<{ url: string; filename: string; size: number }>
+  uploaded: UploadedImage[]
   failed: Array<{ filename: string; error: string }>
 }> {
-  const uploaded: Array<{ url: string; filename: string; size: number }> = []
+  const uploaded: UploadedImage[] = []
   const failed: Array<{ filename: string; error: string }> = []
 
   if (files.length === 0) {
@@ -172,6 +197,8 @@ export async function uploadMultipleImages(
               error: urlInfo.error,
               publicUrl: null,
               size: 0,
+              width: null,
+              height: null,
             }
           }
 
@@ -192,6 +219,7 @@ export async function uploadMultipleImages(
             error: uploadResult.error,
             publicUrl: urlInfo.publicUrl,
             size: compressedFile.size,
+            ...(await readImageSize(compressedFile)),
           }
         })
       )
@@ -203,6 +231,8 @@ export async function uploadMultipleImages(
             url: result.publicUrl,
             filename: result.filename,
             size: result.size,
+            width: result.width,
+            height: result.height,
           })
         } else {
           failed.push({
@@ -226,6 +256,32 @@ export async function uploadMultipleImages(
     })
     return { uploaded, failed }
   }
+}
+
+/**
+ * Envoie le plan d'un bien (image ou PDF) et renvoie son adresse publique.
+ */
+export async function uploadFloorPlan(
+  file: File,
+  propertyReference: string
+): Promise<string> {
+  const { signedUrls } = await getSignedUploadUrls([file], propertyReference)
+  const target = signedUrls[0]
+  if (!target || target.error) {
+    throw new Error(target?.error || "Le plan n'a pas pu être envoyé")
+  }
+
+  // Un PDF part tel quel : seules les images sont compressées.
+  const body = file.type.startsWith("image/") ? await compressImage(file) : file
+  const response = await fetch(target.signedUrl, {
+    method: "PUT",
+    headers: { "Content-Type": body.type || "application/octet-stream" },
+    body,
+  })
+  if (!response.ok) {
+    throw new Error(`Le plan n'a pas pu être envoyé (${response.status})`)
+  }
+  return target.publicUrl
 }
 
 /**

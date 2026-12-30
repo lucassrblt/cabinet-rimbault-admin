@@ -31,19 +31,20 @@ import {
 } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useToast } from "@/hooks/use-toast"
+import { evaluationTypeLabel, visitorName } from "@/lib/visitor-requests"
 
 interface EvaluationData {
   id: string
   propertyType: string
-  postalCode: string
+  postalCode: string | null
   address: string | null
   surface: string | null
   rooms: string | null
   bedrooms: string | null
   situation: string
-  firstName: string
+  firstName: string | null
   lastName: string
-  email: string
+  email: string | null
   phone: string | null
   status: string
   createdAt: string
@@ -60,16 +61,6 @@ const situationConfig: Record<string, { label: string; className: string }> = {
   ACHAT: { label: "Achat", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   VENTE: { label: "Vente", className: "bg-violet-50 text-violet-700 border-violet-200" },
   RENSEIGNEMENT: { label: "Renseignement", className: "bg-slate-50 text-slate-700 border-slate-200" },
-}
-
-const propertyTypeLabels: Record<string, string> = {
-  appartement: "Appartement",
-  maison: "Maison",
-  villa: "Villa",
-  studio: "Studio",
-  loft: "Loft",
-  penthouse: "Penthouse",
-  autre: "Autre",
 }
 
 function formatDate(dateString: string) {
@@ -127,9 +118,9 @@ export default function EstimationsPage() {
   const filteredEvaluations = evaluations.filter((evaluation) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
-      const matchesName = `${evaluation.firstName} ${evaluation.lastName}`.toLowerCase().includes(query)
-      const matchesEmail = evaluation.email.toLowerCase().includes(query)
-      const matchesPostalCode = evaluation.postalCode.includes(query)
+      const matchesName = visitorName(evaluation).toLowerCase().includes(query)
+      const matchesEmail = evaluation.email?.toLowerCase().includes(query)
+      const matchesPostalCode = evaluation.postalCode?.includes(query)
       const matchesPhone = evaluation.phone?.includes(query)
       if (!matchesName && !matchesEmail && !matchesPostalCode && !matchesPhone) return false
     }
@@ -147,7 +138,7 @@ export default function EstimationsPage() {
 
     const evaluationToDelete = evaluations.find((ev) => ev.id === evaluationId)
 
-    if (!confirm(`Êtes-vous sûr de vouloir supprimer la demande de ${evaluationToDelete?.firstName} ${evaluationToDelete?.lastName} ?`)) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer la demande de ${visitorName(evaluationToDelete ?? {})} ?`)) {
       return
     }
 
@@ -349,14 +340,16 @@ export default function EstimationsPage() {
                       {formatDate(evaluation.createdAt)}
                     </TableCell>
                     <TableCell className="font-medium text-foreground">
-                      {evaluation.firstName} {evaluation.lastName}
+                      {visitorName(evaluation)}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm text-muted-foreground flex items-center gap-1">
-                          <Mail className="h-3 w-3" />
-                          {evaluation.email}
-                        </span>
+                        {evaluation.email && (
+                          <span className="text-sm text-muted-foreground flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {evaluation.email}
+                          </span>
+                        )}
                         {evaluation.phone && (
                           <span className="text-sm text-muted-foreground flex items-center gap-1">
                             <Phone className="h-3 w-3" />
@@ -368,7 +361,7 @@ export default function EstimationsPage() {
                     <TableCell className="text-muted-foreground">
                       <div className="flex flex-col gap-0.5">
                         <span className="font-medium text-foreground">
-                          {propertyTypeLabels[evaluation.propertyType] || evaluation.propertyType}
+                          {evaluationTypeLabel(evaluation.propertyType)}
                         </span>
                         {evaluation.surface && (
                           <span className="text-sm">{evaluation.surface} m²</span>
@@ -378,7 +371,7 @@ export default function EstimationsPage() {
                     <TableCell>
                       <span className="text-muted-foreground flex items-center gap-1">
                         <MapPin className="h-3 w-3" />
-                        {evaluation.postalCode}
+                        {evaluation.postalCode || evaluation.address || "Non renseigné"}
                       </span>
                     </TableCell>
                     <TableCell>

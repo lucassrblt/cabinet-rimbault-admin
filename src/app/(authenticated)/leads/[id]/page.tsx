@@ -41,19 +41,21 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
+import { LEAD_SUBJECTS as subjectConfig, visitorName } from "@/lib/visitor-requests"
 
 interface LeadData {
   id: string
   subject: string
   propertyReference: string | null
+  propertyAddress: string | null
   profile: string | null
   financing: string | null
   visitAvailability: string[]
-  firstName: string
+  firstName: string | null
   lastName: string
-  email: string
+  email: string | null
   phone: string | null
-  message: string
+  message: string | null
   rgpd: boolean | null
   source: string | null
   page: string | null
@@ -86,14 +88,6 @@ const statusConfig: Record<string, { label: string; className: string; icon: Rea
     className: "bg-muted text-muted-foreground border-border",
     icon: <Archive className="h-4 w-4" />,
   },
-}
-
-const subjectConfig: Record<string, { label: string; className: string }> = {
-  BIEN_SALE: { label: "Bien à vendre", className: "bg-violet-50 text-violet-700 border-violet-200" },
-  BIEN_RENT: { label: "Bien à louer", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  ESTIMATION: { label: "Estimation", className: "bg-orange-50 text-orange-700 border-orange-200" },
-  APPOINTMENT: { label: "Rendez-vous", className: "bg-cyan-50 text-cyan-700 border-cyan-200" },
-  OTHER: { label: "Autre", className: "bg-slate-50 text-slate-700 border-slate-200" },
 }
 
 const profileLabels: Record<string, string> = {
@@ -252,7 +246,7 @@ export default function LeadDetailPage({
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold text-foreground">
-                {lead.firstName} {lead.lastName}
+                {visitorName(lead)}
               </h1>
               <Badge variant="outline" className={statusConfig[lead.status]?.className}>
                 {statusConfig[lead.status]?.icon}
@@ -290,14 +284,18 @@ export default function LeadDetailPage({
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-muted-foreground">Nom complet</p>
                   <p className="text-lg font-semibold text-foreground">
-                    {lead.firstName} {lead.lastName}
+                    {visitorName(lead)}
                   </p>
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-muted-foreground">Email</p>
-                  <a href={`mailto:${lead.email}`} className="text-primary hover:underline">
-                    {lead.email}
-                  </a>
+                  {lead.email ? (
+                    <a href={`mailto:${lead.email}`} className="text-primary hover:underline">
+                      {lead.email}
+                    </a>
+                  ) : (
+                    <p className="text-muted-foreground">Non renseigné</p>
+                  )}
                 </div>
               </div>
 
@@ -315,7 +313,9 @@ export default function LeadDetailPage({
               <div className="space-y-1">
                 <p className="text-sm font-medium text-muted-foreground">Message</p>
                 <div className="p-4 rounded-lg bg-muted/50">
-                  <p className="text-foreground whitespace-pre-wrap">{lead.message}</p>
+                  <p className="text-foreground whitespace-pre-wrap">
+                    {lead.message || "Aucun message"}
+                  </p>
                 </div>
               </div>
             </CardContent>
@@ -405,6 +405,12 @@ export default function LeadDetailPage({
                   )}
                 </div>
               </div>
+              {lead.propertyAddress && (
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-muted-foreground">Adresse du bien</p>
+                  <p className="text-foreground">{lead.propertyAddress}</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -458,6 +464,7 @@ export default function LeadDetailPage({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-3">
+                {lead.email && (
                 <a
                   href={`mailto:${lead.email}`}
                   className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
@@ -470,6 +477,7 @@ export default function LeadDetailPage({
                     <p className="text-sm font-medium text-foreground truncate">{lead.email}</p>
                   </div>
                 </a>
+                )}
 
                 {lead.phone && (
                   <a
@@ -490,12 +498,14 @@ export default function LeadDetailPage({
               <Separator />
 
               <div className="flex gap-2">
+                {lead.email && (
                 <Button variant="outline" className="flex-1" asChild>
                   <a href={`mailto:${lead.email}`}>
                     <Mail className="mr-2 h-4 w-4" />
                     Email
                   </a>
                 </Button>
+                )}
                 {lead.phone && (
                   <Button variant="outline" className="flex-1" asChild>
                     <a href={`tel:${lead.phone}`}>
@@ -519,8 +529,9 @@ export default function LeadDetailPage({
             <CardContent className="space-y-3 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">RGPD</span>
-                <Badge variant={lead.rgpd ? "default" : "destructive"} className="text-xs">
-                  {lead.rgpd ? "Accepté" : "Non accepté"}
+                {/* Le site informe sans case à cocher : l'absence d'accord n'est pas un refus. */}
+                <Badge variant={lead.rgpd ? "default" : "outline"} className="text-xs">
+                  {lead.rgpd ? "Case cochée" : "Sans case à cocher"}
                 </Badge>
               </div>
               {lead.source && (

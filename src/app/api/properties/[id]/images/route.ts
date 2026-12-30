@@ -44,7 +44,12 @@ export async function POST(
     }
 
     const existingImagesCount = property.images.length
-    const startOrder = existingImagesCount
+    // Après une suppression, le nombre de photos ne suffit plus : on part du
+    // dernier rang utilisé.
+    const startOrder = Math.max(
+      existingImagesCount,
+      ...property.images.map((image) => (image.order ?? 0) + 1)
+    )
 
     // Limiter à 20 images total
     const maxNewImages = 20 - existingImagesCount
@@ -62,17 +67,22 @@ export async function POST(
       alt?: string
       filename?: string
       size?: number
+      width?: number | null
+      height?: number | null
     }
     const createdImages = await Promise.all(
       imagesToCreate.map((img: ImageInput, index: number) =>
         prisma.propertyImage.create({
           data: {
             url: img.url,
-            alt: img.alt || img.filename?.replace(/\.[^/.]+$/, "") || "",
+            // `??` et non `||` : une description vide reste vide.
+            alt: img.alt ?? img.filename?.replace(/\.[^/.]+$/, "") ?? "",
             order: startOrder + index,
             isMain: existingImagesCount === 0 && index === 0,
             propertyId: id,
             size: img.size || 0,
+            width: img.width ?? null,
+            height: img.height ?? null,
           },
         })
       )
@@ -215,7 +225,8 @@ export async function DELETE(
   }
 }
 
-// PATCH /api/properties/[id]/images - Mettre à jour l'ordre ou l'image principale
+// PATCH /api/properties/[id]/images - Mettre à jour une photo (principale,
+// ordre, description), ou l'ordre de toutes les photos avec `imageIds`
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -228,7 +239,31 @@ export async function PATCH(
   try {
     const { id } = await params
     const body = await request.json()
-    const { imageId, isMain, order } = body
+    const { imageId, isMain, order, alt, imageIds } = body
+
+    if (Array.isArray(imageIds)) {
+      const images = await prisma.propertyImage.findMany({
+        where: { propertyId: id, id: { in: imageIds } },
+        select: { id: true },
+      })
+      if (images.length === 0 || images.length !== imageIds.length) {
+        return NextResponse.json(
+          { error: "Image non trouvée" },
+          { status: 404 }
+        )
+      }
+
+      await prisma.$transaction(async (tx) => {
+        for (const [index, orderedId] of imageIds.entries()) {
+          await tx.propertyImage.update({
+            where: { id: orderedId },
+            data: { order: index },
+          })
+        }
+      })
+
+      return NextResponse.json({ success: true })
+    }
 
     if (!imageId) {
       return NextResponse.json(
@@ -263,6 +298,7 @@ export async function PATCH(
       data: {
         ...(isMain !== undefined && { isMain }),
         ...(order !== undefined && { order }),
+        ...(typeof alt === "string" && { alt: alt.trim() }),
       },
     })
 

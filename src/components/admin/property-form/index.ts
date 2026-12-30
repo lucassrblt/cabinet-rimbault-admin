@@ -45,5 +45,6 @@ export { ImageUploader } from "./components/ImageUploader"
 export { GeneralInfoStep } from "./steps/GeneralInfoStep"
 export { DetailsStep } from "./steps/DetailsStep"
 export { EnergyStep } from "./steps/EnergyStep"
+export { SiteStep } from "./steps/SiteStep"
 export { ImagesStep } from "./steps/ImagesStep"
 
