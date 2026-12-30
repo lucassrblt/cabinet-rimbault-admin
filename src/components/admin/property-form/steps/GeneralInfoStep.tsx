@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { AddressAutocomplete } from "../components/AddressAutocomplete";
+import { InputField } from "../components/fields";
 import {
   PROPERTY_TYPE_OPTIONS,
   TRANSACTION_TYPE_OPTIONS,
@@ -50,15 +51,33 @@ export function GeneralInfoStep({
   const honorairesPct = form.watch("honorairesPct");
   const honorairesType = form.watch("honorairesType");
 
-  // Calculer les honoraires automatiquement quand le prix ou le pourcentage change
+  const transactionType = form.watch("transactionType");
+  const status = form.watch("status");
+  const isRental =
+    transactionType === "LOCATION" ||
+    transactionType === "LOCATION_SAISONNIERE";
+  const priceLabel =
+    transactionType === "LOCATION"
+      ? "Loyer mensuel, charges comprises *"
+      : transactionType === "LOCATION_SAISONNIERE"
+        ? "Loyer, charges comprises *"
+        : "Prix *";
+
+  // Calculer les honoraires quand le prix ou le pourcentage change. À
+  // l'ouverture, un montant déjà enregistré est gardé tel quel.
+  const feesInputs = `${price}|${honorairesPct}|${honorairesType}`;
+  const lastFeesInputs = useRef(feesInputs);
   useEffect(() => {
+    const unchanged = lastFeesInputs.current === feesInputs;
+    lastFeesInputs.current = feesInputs;
+    if (unchanged && form.getValues("honoraires")) return;
     if (honorairesType === "acquereur" && price && honorairesPct) {
       const calculatedHonoraires =
         (Number(price) * Number(honorairesPct)) / (100 + Number(honorairesPct));
       const roundedHonoraires = roundToNiceNumber(calculatedHonoraires);
       form.setValue("honoraires", roundedHonoraires);
     }
-  }, [price, honorairesPct, honorairesType, form]);
+  }, [price, honorairesPct, honorairesType, feesInputs, form]);
 
   return (
     <div className="space-y-6">
@@ -111,6 +130,15 @@ export function GeneralInfoStep({
                 </FormItem>
               )}
             />
+            {(status === "VENDU" || status === "LOUE") && (
+              <InputField
+                form={form}
+                name="soldAt"
+                label="Date de signature"
+                type="date"
+                help="Affichée avec la mention « Vendu » ou « Loué ». Si vide : la mention seule."
+              />
+            )}
           </div>
 
           <FormField
@@ -217,7 +245,7 @@ export function GeneralInfoStep({
               name="price"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Prix *</FormLabel>
+                  <FormLabel>{priceLabel}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
@@ -248,7 +276,9 @@ export function GeneralInfoStep({
               name="charges"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Charges mensuelles</FormLabel>
+                  <FormLabel>
+                    {isRental ? "Dont charges mensuelles" : "Charges mensuelles"}
+                  </FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
@@ -301,6 +331,7 @@ export function GeneralInfoStep({
                 </FormItem>
               )}
             />
+            {!isRental && (
             <FormField
               control={form.control}
               name="honorairesType"
@@ -325,13 +356,14 @@ export function GeneralInfoStep({
                 </FormItem>
               )}
             />
-            {form.watch("honorairesType") === "acquereur" ? (
+            )}
+            {isRental ? null : honorairesType === "acquereur" ? (
               <FormField
                 control={form.control}
                 name="honorairesPct"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Pourcentage honoraires</FormLabel>
+                    <FormLabel>Pourcentage honoraires *</FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input
@@ -392,7 +424,8 @@ export function GeneralInfoStep({
           </div>
 
           {/* Affichage du calcul prix hors honoraires */}
-          {form.watch("honorairesType") === "acquereur" &&
+          {!isRental &&
+            honorairesType === "acquereur" &&
             form.watch("price") &&
             form.watch("honorairesPct") && (
               <div className="p-4 bg-muted/50 rounded-lg border border-border">
@@ -413,8 +446,13 @@ export function GeneralInfoStep({
                       <FormField
                         control={form.control}
                         name="honoraires"
-                        render={({ field }) => (
+                        render={({ field, fieldState }) => (
                           <div className="relative">
+                            {fieldState.error && (
+                              <p className="text-sm text-destructive">
+                                {fieldState.error.message}
+                              </p>
+                            )}
                             <Input
                               type="number"
                               className="w-32 pr-8 text-right font-medium text-destructive"

@@ -20,6 +20,8 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EnergyLabelsPreview } from "../components/EnergyLabelsPreview"
 import { EnergyConsistencyWarning } from "../components/EnergyConsistencyWarning"
+import { InputField } from "../components/fields"
+import { isEnergyOptional } from "../schema"
 import { ENERGY_CLASSES, HEATING_TYPE_OPTIONS, HEATING_ENERGY_OPTIONS } from "../constants"
 import type { PropertyFormData, PropertyApiData } from "../types"
 
@@ -46,6 +48,22 @@ export function EnergyStep({
   isGeneratingLabels,
   setIsGeneratingLabels,
 }: EnergyStepProps) {
+  const energyClass = form.watch("energyClass")
+  const gesClass = form.watch("gesClass")
+  const propertyType = form.watch("propertyType")
+  const optional = isEnergyOptional({ propertyType, energyClass, gesClass })
+  const star = optional ? "" : " *"
+  // « Vierge » n'est proposé que pour un local commercial : un logement doit
+  // avoir une classe. Un bien qui la porte déjà la garde.
+  const classesFor = (current: string | null | undefined) =>
+    propertyType === "LOCAL_COMMERCIAL" || current === "VIERGE"
+      ? [...ENERGY_CLASSES, "VIERGE"]
+      : ENERGY_CLASSES
+  const classHelp =
+    propertyType === "LOCAL_COMMERCIAL"
+      ? "« Vierge » si le diagnostic ne donne pas de classe"
+      : "La classe « vierge » n'est pas autorisée pour un logement"
+
   return (
     <div className="space-y-6">
       {/* DPE */}
@@ -53,7 +71,9 @@ export function EnergyStep({
         <CardHeader className="pb-4">
           <CardTitle className="text-base font-semibold">Diagnostic de Performance Énergétique</CardTitle>
           <CardDescription>
-            Informations obligatoires pour la vente ou la location
+            {optional
+              ? "Facultatif pour ce bien : remplissez ce que donne le diagnostic"
+              : "Informations obligatoires pour la vente ou la location"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -63,7 +83,7 @@ export function EnergyStep({
               name="energyClass"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Classe énergie (DPE) *</FormLabel>
+                  <FormLabel>Classe énergie (DPE){star}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? undefined}>
                     <FormControl>
                       <SelectTrigger>
@@ -71,15 +91,15 @@ export function EnergyStep({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {ENERGY_CLASSES.map((c) => (
+                      {classesFor(energyClass).map((c) => (
                         <SelectItem key={c} value={c}>
-                          {c}
+                          {c === "VIERGE" ? "Vierge" : c}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <FormDescription className="text-xs">
-                    La classe &quot;Vierge&quot; n&apos;est pas autorisée
+                    {classHelp}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -90,7 +110,7 @@ export function EnergyStep({
               name="energyValue"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Consommation (énergie primaire) *</FormLabel>
+                  <FormLabel>Consommation (énergie primaire){star}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input 
@@ -147,7 +167,7 @@ export function EnergyStep({
               name="gesClass"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Classe GES *</FormLabel>
+                  <FormLabel>Classe GES{star}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? undefined}>
                     <FormControl>
                       <SelectTrigger>
@@ -155,15 +175,15 @@ export function EnergyStep({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {ENERGY_CLASSES.map((c) => (
+                      {classesFor(gesClass).map((c) => (
                         <SelectItem key={c} value={c}>
-                          {c}
+                          {c === "VIERGE" ? "Vierge" : c}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <FormDescription className="text-xs">
-                    La classe &quot;Vierge&quot; n&apos;est pas autorisée
+                    {classHelp}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -174,7 +194,7 @@ export function EnergyStep({
               name="gesValue"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Émissions GES *</FormLabel>
+                  <FormLabel>Émissions GES{star}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input 
@@ -212,8 +232,9 @@ export function EnergyStep({
             Dépenses annuelles d&apos;énergie
           </CardTitle>
           <CardDescription>
-            Fourchette relevée sur le DPE, abonnements compris. La mention est
-            obligatoire sur toute annonce et sur l&apos;étiquette vitrine.
+            Fourchette relevée sur le DPE, abonnements compris.
+            {!optional &&
+              " La mention est obligatoire sur toute annonce et sur l'étiquette vitrine."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -223,7 +244,7 @@ export function EnergyStep({
               name="annualEnergyCostMin"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Montant minimum estimé *</FormLabel>
+                  <FormLabel>Montant minimum estimé{star}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
@@ -253,7 +274,7 @@ export function EnergyStep({
               name="annualEnergyCostMax"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Montant maximum estimé *</FormLabel>
+                  <FormLabel>Montant maximum estimé{star}</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
@@ -286,7 +307,7 @@ export function EnergyStep({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Date d&apos;indexation du prix de l&apos;énergie *
+                    Date d&apos;indexation du prix de l&apos;énergie{star}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -303,6 +324,13 @@ export function EnergyStep({
                   <FormMessage />
                 </FormItem>
               )}
+            />
+            <InputField
+              form={form}
+              name="dpeDate"
+              label="Date du DPE"
+              type="date"
+              help="Jour où le diagnostic a été établi, à ne pas confondre avec la date des prix de l'énergie."
             />
           </div>
         </CardContent>

@@ -12,6 +12,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
+import { ASNIERES_POSTAL_CODE, NEIGHBORHOODS } from "../constants"
+import { InputField, SelectField } from "./fields"
 import { useAddressAutocomplete } from "../hooks/useAddressAutocomplete"
 import type { PropertyFormData, AddressSuggestion } from "../types"
 
@@ -45,6 +47,15 @@ export function AddressAutocomplete({ form, initialAddress }: AddressAutocomplet
     initialAddress,
     onAddressSelect: handleAddressSelected,
   })
+
+  // La liste est fermée, mais une ancienne valeur reste visible et choisie tant
+  // que l'agent ne la remplace pas.
+  const neighborhood = form.watch("neighborhood")
+  const isUnknown = !!neighborhood && !NEIGHBORHOODS.includes(neighborhood)
+  const neighborhoodOptions = [
+    ...(isUnknown ? [neighborhood] : []),
+    ...NEIGHBORHOODS,
+  ].map((name) => ({ value: name, label: name }))
 
   // Synchroniser addressQuery avec la valeur du formulaire
   const watchedAddress = form.watch("address")
@@ -170,23 +181,23 @@ export function AddressAutocomplete({ form, initialAddress }: AddressAutocomplet
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
-          name="neighborhood"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Quartier</FormLabel>
-              <FormControl>
-                <Input 
-                  placeholder="Terreaux" 
-                  {...field} 
-                  value={field.value ?? ""} 
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {form.watch("postalCode") === ASNIERES_POSTAL_CODE ? (
+          <SelectField
+            form={form}
+            name="neighborhood"
+            label="Quartier *"
+            options={neighborhoodOptions}
+            emptyLabel={null}
+            help={isUnknown ? "Ancienne valeur, hors de la liste : à remplacer" : undefined}
+          />
+        ) : (
+          <InputField
+            form={form}
+            name="neighborhood"
+            label="Quartier"
+            help="Liste fermée à Asnières, texte libre ailleurs"
+          />
+        )}
       </div>
     </div>
   )

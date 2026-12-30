@@ -3,6 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
 import { deleteFolderFromStorage, BUCKETS } from "@/lib/supabase";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
+import {
+  PropertyInputError,
+  checkHomeLimits,
+  propertyDates,
+  propertyRooms,
+  propertySiteFields,
+} from "@/lib/property-write";
 
 // GET /api/properties/[id] - Récupérer une annonce par ID
 export async function GET(
@@ -103,11 +110,36 @@ export async function PUT(
       amenities,
       energy,
       copro,
+      rooms_details,
       ...propertyData
     } = body;
 
+    const siteFields = propertySiteFields(propertyData);
+    const dates = propertyDates(propertyData);
+    const rooms = propertyRooms(rooms_details);
+
+    // Première mise en ligne : la date de publication se pose toute seule.
+    if (
+      propertyData.isPublished &&
+      !existingProperty.isPublished &&
+      !existingProperty.publishedAt &&
+      !dates.publishedAt
+    ) {
+      dates.publishedAt = new Date();
+    }
+
     // Mise à jour avec transaction pour assurer la cohérence
     const updatedProperty = await prisma.$transaction(async (tx) => {
+      await checkHomeLimits(
+        tx,
+        {
+          id,
+          isFeatured: propertyData.isFeatured,
+          homeOrder: siteFields.homeOrder,
+        },
+        existingProperty,
+      );
+
       // Mettre à jour la table principale
       const property = await tx.property.update({
         where: { id },
@@ -122,13 +154,9 @@ export async function PUT(
           status: propertyData.status,
           condition: propertyData.condition,
           standing: propertyData.standing,
-          availableFrom: propertyData.availableFrom
-            ? new Date(propertyData.availableFrom)
-            : null,
-          publishedAt: propertyData.publishedAt
-            ? new Date(propertyData.publishedAt)
-            : null,
-          soldAt: propertyData.soldAt ? new Date(propertyData.soldAt) : null,
+          ...siteFields,
+          // Une date absente du corps reste en base (voir property-write.ts).
+          ...dates,
           isPublished: propertyData.isPublished,
           isFeatured: propertyData.isFeatured,
           isExclusive: propertyData.isExclusive,
@@ -220,6 +248,16 @@ export async function PUT(
         }
       }
 
+      // La liste envoyée remplace la précédente ; absente, rien ne change.
+      if (rooms) {
+        await tx.propertyRoom.deleteMany({ where: { propertyId: id } });
+        if (rooms.length > 0) {
+          await tx.propertyRoom.createMany({
+            data: rooms.map((room) => ({ ...room, propertyId: id })),
+          });
+        }
+      }
+
       return property;
     });
 
@@ -288,11 +326,16 @@ export async function PUT(
           orderBy: { order: "asc" },
         },
         documents: true,
+        rooms_details: { orderBy: { order: "asc" } },
       },
     });
 
     return NextResponse.json(fullProperty);
   } catch (error) {
+    if (error instanceof PropertyInputError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
     console.error("Error updating property:", error);
 
     // Gérer les erreurs de contrainte unique

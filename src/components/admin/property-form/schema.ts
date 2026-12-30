@@ -1,4 +1,29 @@
 import { z } from "zod";
+import { ASNIERES_POSTAL_CODE, ROOM_TYPE_OPTIONS } from "./constants";
+
+// Champs facultatifs : vides, ils valent null
+const optionalText = z.string().optional().nullable();
+const optionalAmount = z.coerce
+  .number()
+  .min(0, "Le montant doit être positif")
+  .optional()
+  .nullable();
+const optionalSurface = z.coerce
+  .number()
+  .min(0, "La surface doit être positive")
+  .optional()
+  .nullable();
+const optionalDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "La date est invalide")
+  .or(z.literal(""))
+  .optional()
+  .nullable();
+
+const roomTypes = ROOM_TYPE_OPTIONS.map((option) => option.value) as [
+  string,
+  ...string[],
+];
 
 // Schéma de validation
 export const propertyFormSchema = z.object({
@@ -121,13 +146,18 @@ export const propertyFormSchema = z.object({
   renovatedYear: z.coerce.number().int().optional().nullable(),
 
   // Énergie
-  energyClass: z.enum(["A", "B", "C", "D", "E", "F", "G", "VIERGE"], {
-    required_error: "La classe énergétique est obligatoire",
-  }),
+  // Obligatoire pour un logement : voir `conditionalIssues`, qui dispense les
+  // locaux commerciaux et les classes « vierges ».
+  energyClass: z
+    .enum(["A", "B", "C", "D", "E", "F", "G", "VIERGE"])
+    .optional()
+    .nullable(),
   energyValue: z.coerce
     .number()
     .int()
-    .positive("La consommation énergétique doit être positive"),
+    .positive("La consommation énergétique doit être positive")
+    .optional()
+    .nullable(),
   // Énergie finale : facultative. Sans elle, l'étiquette DPE se limite à
   // l'énergie primaire et aux émissions.
   finalEnergyValue: z.coerce
@@ -136,31 +166,34 @@ export const propertyFormSchema = z.object({
     .positive("La consommation en énergie finale doit être positive")
     .optional()
     .nullable(),
-  gesClass: z.enum(["A", "B", "C", "D", "E", "F", "G", "VIERGE"], {
-    required_error: "La classe GES est obligatoire",
-  }),
+  gesClass: z
+    .enum(["A", "B", "C", "D", "E", "F", "G", "VIERGE"])
+    .optional()
+    .nullable(),
   gesValue: z.coerce
     .number()
     .int()
-    .positive("Les émissions GES doivent être positives"),
+    .positive("Les émissions GES doivent être positives")
+    .optional()
+    .nullable(),
+  dpeDate: optionalDate,
   // Dépenses annuelles d'énergie estimées, abonnements compris, relevées sur le
   // DPE. Obligatoires au même titre que la consommation et les émissions : la
   // mention correspondante doit figurer sur toute annonce depuis le
   // 1er janvier 2022 (CCH, art. R126-23). Montants en euros, donc pas d'entier.
   annualEnergyCostMin: z.coerce
     .number()
-    .positive("Le montant minimum estimé doit être positif"),
+    .positive("Le montant minimum estimé doit être positif")
+    .optional()
+    .nullable(),
   annualEnergyCostMax: z.coerce
     .number()
-    .positive("Le montant maximum estimé doit être positif"),
+    .positive("Le montant maximum estimé doit être positif")
+    .optional()
+    .nullable(),
   // Date d'indexation des prix de l'énergie, au format attendu par un champ de
   // saisie de date. Convertie en date complète à l'envoi.
-  dateReferenceEnergie: z
-    .string()
-    .regex(
-      /^\d{4}-\d{2}-\d{2}$/,
-      "La date d'indexation des prix de l'énergie est obligatoire",
-    ),
+  dateReferenceEnergie: optionalDate,
   heatingType: z
     .enum(["INDIVIDUEL", "COLLECTIF", "MIXTE"], {
       invalid_type_error: "Le type de chauffage est invalide",
@@ -208,23 +241,158 @@ export const propertyFormSchema = z.object({
   coprLots: z.coerce.number().int().optional().nullable(),
   coprCharges: z.coerce.number().optional().nullable(),
   coprProcedure: z.boolean().default(false),
+  coprProcedureDetails: optionalText,
+
+  // Dates
+  availableFrom: optionalDate,
+  soldAt: optionalDate,
+
+  // Surfaces, confort et stationnement
+  surfaceCarrez: optionalSurface,
+  surfaceJardin: optionalSurface,
+  levelsCount: z.coerce.number().int().min(0).optional().nullable(),
+  toiletsSeparate: z.boolean().default(false),
+  kitchenType: optionalText,
+  orientation: optionalText,
+  viewType: optionalText,
+  hotWaterType: optionalText,
+  hasDressing: z.boolean().default(false),
+  hasGuardian: z.boolean().default(false),
+  parkingType: optionalText,
+
+  // Site internet
+  siteName: optionalText,
+  roomsLabel: optionalText,
+  shortDescription: optionalText,
+  sitePresentation: optionalText,
+  locationHint: optionalText,
+  surroundings: optionalText,
+  highlight1: optionalText,
+  highlight2: optionalText,
+  highlight3: optionalText,
+  optionLabel: optionalText,
+  optionPrice: optionalAmount,
+  cellarLocation: optionalText,
+  hasBikeStorage: z.boolean().default(false),
+  recentWorks: optionalText,
+  homeOrder: z.coerce.number().int().min(1).max(3).optional().nullable(),
+  floorPlanUrl: optionalText,
+  roomDetails: z
+    .array(
+      z.object({
+        type: z.enum(roomTypes, {
+          errorMap: () => ({ message: "Le type de pièce est obligatoire" }),
+        }),
+        name: optionalText,
+        surface: optionalSurface,
+        description: optionalText,
+        // Sans champ à l'écran : relus et renvoyés pour ne pas les perdre.
+        floor: z.number().optional().nullable(),
+        orientation: optionalText,
+      }),
+    )
+    .default([]),
+
+  // Location
+  chargesType: z.enum(["PROVISION", "FORFAIT"]).optional().nullable(),
+  depot: optionalAmount,
+  isFurnished: z.boolean().default(false),
+  tenantFees: optionalAmount,
+  inventoryFees: optionalAmount,
+
+  // Local commercial vendu occupé
+  // Texte libre en base : une ancienne valeur ne doit pas bloquer la saisie.
+  occupancyStatus: optionalText,
+  currentRent: optionalAmount,
+  leaseEndDate: optionalDate,
 
   // Publication
   isPublished: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
   isExclusive: z.boolean().default(false),
 }).superRefine((data, ctx) => {
-  // Contrainte croisée : une fourchette dont le minimum dépasse le maximum
-  // produirait une mention légale absurde sur l'affiche vitrine.
+  for (const { path, message } of conditionalIssues(data)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  }
+});
+
+const isEmpty = (value: unknown) =>
+  value === undefined || value === null || value === "" || value === 0;
+
+/** Un local commercial ou une classe « vierge » dispense des données d'énergie. */
+export function isEnergyOptional(data: {
+  propertyType?: unknown;
+  energyClass?: unknown;
+  gesClass?: unknown;
+}): boolean {
+  return (
+    data.propertyType === "LOCAL_COMMERCIAL" ||
+    data.energyClass === "VIERGE" ||
+    data.gesClass === "VIERGE"
+  );
+}
+
+/**
+ * Règles qui dépendent de plusieurs champs. Séparées du schéma parce que Zod ne
+ * lance `superRefine` que si tous les champs de base sont valides : le
+ * formulaire les vérifie donc aussi à chaque étape (voir `resolver.ts`).
+ */
+export function conditionalIssues(
+  data: Record<string, unknown>,
+): { path: string; message: string }[] {
+  const issues: { path: string; message: string }[] = [];
+  const require = (path: string, message: string) => {
+    if (isEmpty(data[path])) issues.push({ path, message });
+  };
+
+  if (!isEnergyOptional(data)) {
+    require("energyClass", "La classe énergétique est obligatoire");
+    require("energyValue", "La consommation énergétique est obligatoire");
+    require("gesClass", "La classe GES est obligatoire");
+    require("gesValue", "Les émissions GES sont obligatoires");
+    require("annualEnergyCostMin", "Le montant minimum est obligatoire");
+    require("annualEnergyCostMax", "Le montant maximum est obligatoire");
+    require(
+      "dateReferenceEnergie",
+      "La date d'indexation des prix de l'énergie est obligatoire",
+    );
+  }
+
+  // Une fourchette dont le minimum dépasse le maximum produirait une mention
+  // légale absurde sur l'affiche vitrine.
   if (
-    data.annualEnergyCostMin != null &&
-    data.annualEnergyCostMax != null &&
-    data.annualEnergyCostMin > data.annualEnergyCostMax
+    !isEmpty(data.annualEnergyCostMin) &&
+    !isEmpty(data.annualEnergyCostMax) &&
+    Number(data.annualEnergyCostMin) > Number(data.annualEnergyCostMax)
   ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["annualEnergyCostMin"],
+    issues.push({
+      path: "annualEnergyCostMin",
       message: "Le montant minimum ne peut pas dépasser le montant maximum",
     });
   }
-});
+
+  if (data.postalCode === ASNIERES_POSTAL_CODE) {
+    require("neighborhood", "Le quartier est obligatoire");
+  }
+
+  const isRental =
+    data.transactionType === "LOCATION" ||
+    data.transactionType === "LOCATION_SAISONNIERE";
+
+  if (data.honorairesType === "acquereur" && !isRental) {
+    require(
+      "honorairesPct",
+      "Le pourcentage est obligatoire quand l'acquéreur paie",
+    );
+    require(
+      "honoraires",
+      "Le montant est obligatoire quand l'acquéreur paie",
+    );
+  }
+
+  if (data.transactionType === "LOCATION") {
+    require("chargesType", "Précisez si les charges sont en provision ou au forfait");
+  }
+
+  return issues;
+}

@@ -19,6 +19,8 @@ interface ImagesStepProps {
   setNewImages: React.Dispatch<React.SetStateAction<File[]>>;
   onDeleteImage: (imageId: string) => Promise<void>;
   onSetMainImage: (imageId: string) => Promise<void>;
+  onMoveImage: (imageId: string, offset: -1 | 1) => Promise<void>;
+  onDescribeImage: (imageId: string, alt: string) => Promise<void>;
 }
 
 export function ImagesStep({
@@ -28,6 +30,8 @@ export function ImagesStep({
   setNewImages,
   onDeleteImage,
   onSetMainImage,
+  onMoveImage,
+  onDescribeImage,
 }: ImagesStepProps) {
   return (
     <div className="space-y-6">
@@ -38,6 +42,8 @@ export function ImagesStep({
         setNewImages={setNewImages}
         onDeleteImage={onDeleteImage}
         onSetMainImage={onSetMainImage}
+        onMoveImage={onMoveImage}
+        onDescribeImage={onDescribeImage}
       />
 
       {/* Publication options */}
@@ -79,8 +85,8 @@ export function ImagesStep({
                   />
                 </FormControl>
                 <FormDescription className="ml-6">
-                  L&apos;annonce apparaîtra en premier sur la page
-                  d&apos;accueil
+                  Trois biens au plus. L&apos;annonce apparaîtra en premier
+                  sur la page d&apos;accueil
                 </FormDescription>
               </FormItem>
             )}

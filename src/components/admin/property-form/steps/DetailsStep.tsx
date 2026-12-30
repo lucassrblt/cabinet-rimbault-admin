@@ -4,6 +4,7 @@ import { UseFormReturn } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import {
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -11,6 +12,18 @@ import {
 } from "@/components/ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckboxField } from "../components/CheckboxField";
+import {
+  BooleanField,
+  InputField,
+  SelectField,
+  TextareaField,
+} from "../components/fields";
+import {
+  HOT_WATER_OPTIONS,
+  KITCHEN_TYPE_OPTIONS,
+  ORIENTATION_OPTIONS,
+  VIEW_TYPE_OPTIONS,
+} from "../constants";
 import type { PropertyFormData } from "../types";
 
 interface DetailsStepProps {
@@ -229,6 +242,10 @@ export function DetailsStep({ form }: DetailsStepProps) {
                       }
                     />
                   </FormControl>
+                  <FormDescription className="text-xs">
+                    Étages au-dessus du rez-de-chaussée, sans le compter.
+                    Immeuble R+6 : 6.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -256,6 +273,79 @@ export function DetailsStep({ form }: DetailsStepProps) {
                 </FormItem>
               )}
             />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Surfaces et confort */}
+      <Card className="shadow-card">
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base font-semibold">
+            Surfaces et confort
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <InputField
+              form={form}
+              name="surfaceCarrez"
+              label="Surface Carrez"
+              type="number"
+              unit="m²"
+            />
+            <InputField
+              form={form}
+              name="surfaceJardin"
+              label="Surface du jardin"
+              type="number"
+              unit="m²"
+            />
+            <InputField
+              form={form}
+              name="levelsCount"
+              label="Niveaux du bien"
+              type="number"
+              help="2 pour un duplex"
+            />
+            <SelectField
+              form={form}
+              name="kitchenType"
+              label="Cuisine"
+              options={KITCHEN_TYPE_OPTIONS}
+            />
+            <SelectField
+              form={form}
+              name="orientation"
+              label="Exposition"
+              options={ORIENTATION_OPTIONS}
+            />
+            <SelectField
+              form={form}
+              name="viewType"
+              label="Vue"
+              options={VIEW_TYPE_OPTIONS}
+            />
+            <SelectField
+              form={form}
+              name="hotWaterType"
+              label="Eau chaude"
+              options={HOT_WATER_OPTIONS}
+            />
+            <InputField
+              form={form}
+              name="parkingType"
+              label="Stationnement : type ou emplacement"
+              placeholder="En sous-sol"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <BooleanField
+              form={form}
+              name="toiletsSeparate"
+              label="Toilettes séparées"
+            />
+            <BooleanField form={form} name="hasDressing" label="Dressing" />
+            <BooleanField form={form} name="hasGuardian" label="Gardien" />
           </div>
         </CardContent>
       </Card>
@@ -419,7 +509,7 @@ export function DetailsStep({ form }: DetailsStepProps) {
                 name="coprLots"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Nombre de lots</FormLabel>
+                    <FormLabel>Lots principaux</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -480,6 +570,16 @@ export function DetailsStep({ form }: DetailsStepProps) {
                   </FormItem>
                 )}
               />
+              {form.watch("coprProcedure") && (
+                <div className="sm:col-span-3">
+                  <TextareaField
+                    form={form}
+                    name="coprProcedureDetails"
+                    label="Nature de la procédure"
+                    placeholder="Recouvrement de charges impayées"
+                  />
+                </div>
+              )}
             </div>
           )}
         </CardContent>
