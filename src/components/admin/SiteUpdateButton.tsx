@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Check, Globe, Loader2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -61,12 +61,19 @@ export function SiteUpdateButton() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const lastRequest = useRef(0);
+
+  // Une réponse en retard n'écrase pas une plus récente. Une lecture ratée
+  // garde le dernier état connu : la suivante le corrigera.
   const refresh = useCallback(async () => {
+    const request = ++lastRequest.current;
     try {
       const response = await fetch("/api/site-publication");
-      setStatus(response.ok ? await response.json() : null);
+      if (!response.ok) return;
+      const next = await response.json();
+      if (request === lastRequest.current) setStatus(next);
     } catch {
-      setStatus(null);
+      // Réseau coupé.
     }
   }, []);
 
@@ -90,6 +97,7 @@ export function SiteUpdateButton() {
       const response = await fetch("/api/site-publication", { method: "POST" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      lastRequest.current++;
       setStatus(result);
     } catch (e) {
       setError(
@@ -101,7 +109,7 @@ export function SiteUpdateButton() {
     }
   };
 
-  // État illisible : mieux vaut aucun bouton qu'une information fausse.
+  // État jamais lu : mieux vaut aucun bouton qu'une information fausse.
   if (!status) return null;
 
   const { state, configured, builtAt, requestedAt } = status;

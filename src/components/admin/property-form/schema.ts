@@ -159,7 +159,7 @@ export const propertyFormSchema = z.object({
   energyValue: z.coerce
     .number()
     .int()
-    .positive("La consommation énergétique doit être positive")
+    .min(0, "La consommation énergétique doit être positive")
     .optional()
     .nullable(),
   // Énergie finale : facultative. Sans elle, l'étiquette DPE se limite à
@@ -167,7 +167,7 @@ export const propertyFormSchema = z.object({
   finalEnergyValue: z.coerce
     .number()
     .int()
-    .positive("La consommation en énergie finale doit être positive")
+    .min(0, "La consommation en énergie finale doit être positive")
     .optional()
     .nullable(),
   gesClass: z
@@ -177,7 +177,7 @@ export const propertyFormSchema = z.object({
   gesValue: z.coerce
     .number()
     .int()
-    .positive("Les émissions GES doivent être positives")
+    .min(0, "Les émissions GES doivent être positives")
     .optional()
     .nullable(),
   dpeDate: optionalDate,
@@ -187,12 +187,12 @@ export const propertyFormSchema = z.object({
   // 1er janvier 2022 (CCH, art. R126-23). Montants en euros, donc pas d'entier.
   annualEnergyCostMin: z.coerce
     .number()
-    .positive("Le montant minimum estimé doit être positif")
+    .min(0, "Le montant minimum estimé doit être positif")
     .optional()
     .nullable(),
   annualEnergyCostMax: z.coerce
     .number()
-    .positive("Le montant maximum estimé doit être positif")
+    .min(0, "Le montant maximum estimé doit être positif")
     .optional()
     .nullable(),
   // Date d'indexation des prix de l'énergie, au format attendu par un champ de
@@ -325,8 +325,8 @@ const isEmpty = (value: unknown) =>
 
 /**
  * Les informations d'une annonce ne sont exigées que pour la montrer. Un bien
- * hors ligne, vendu ou loué s'enregistre même incomplet : sinon on ne pourrait
- * pas y corriger une seule ligne.
+ * hors ligne, vendu ou loué s'enregistre sans elles : sinon on ne pourrait pas
+ * y corriger une seule ligne.
  */
 export const mustBeComplete = (data: {
   isPublished?: unknown;
@@ -378,7 +378,10 @@ export function conditionalIssues(
     require("energyClass", "La classe énergétique est obligatoire");
     require("energyValue", "La consommation énergétique est obligatoire");
     require("gesClass", "La classe GES est obligatoire");
-    require("gesValue", "Les émissions GES sont obligatoires");
+    // Un logement tout électrique peut n'émettre que 0 kg.
+    if (data.gesValue !== 0) {
+      require("gesValue", "Les émissions GES sont obligatoires");
+    }
     require("annualEnergyCostMin", "Le montant minimum est obligatoire");
     require("annualEnergyCostMax", "Le montant maximum est obligatoire");
     require(

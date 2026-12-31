@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
-import { readHomePage, saveHomePlaces, saveSales } from "@/lib/home-page";
+import { readHomePage, saveHomePlaces, saveSale } from "@/lib/home-page";
 import { PropertyInputError } from "@/lib/property-write";
 import { markSiteChanged } from "@/lib/site-publication";
 
@@ -22,19 +22,19 @@ export async function GET() {
   }
 }
 
-// PUT /api/home-page - Choisir les biens (`propertyIds`) ou les ventes
-// (`saleIds`), dans l'ordre. Une liste vide laisse le site choisir les biens.
+// PUT /api/home-page - Choisir les biens, dans l'ordre (`propertyIds` ; une
+// liste vide laisse le site choisir), ou montrer une vente (`saleId`, `shown`).
 export async function PUT(request: Request) {
   const authResult = await requireAuth();
   if (!authResult.authenticated) return authResult.response;
 
   try {
-    const { propertyIds, saleIds } = await request.json();
-    if (propertyIds === undefined && saleIds === undefined) {
+    const { propertyIds, saleId, shown } = await request.json();
+    if (propertyIds === undefined && saleId === undefined) {
       throw new PropertyInputError("Aucun choix reçu.");
     }
     if (propertyIds !== undefined) await saveHomePlaces(propertyIds);
-    if (saleIds !== undefined) await saveSales(saleIds);
+    if (saleId !== undefined) await saveSale(saleId, shown);
     await markSiteChanged({ status: "DISPONIBLE", isPublished: true });
 
     return NextResponse.json(await readHomePage());

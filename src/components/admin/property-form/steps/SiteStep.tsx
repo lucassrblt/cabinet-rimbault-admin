@@ -263,7 +263,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
             form={form}
             name="hasBikeStorage"
             label="Local à vélos"
-            help="Si décoché : ligne masquée"
+            help="Affiché pour une vente en copropriété"
           />
         </div>
       </Section>

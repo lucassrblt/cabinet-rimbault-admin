@@ -10,3 +10,7 @@ CREATE TABLE "SitePublication" (
 
     CONSTRAINT "SitePublication_pkey" PRIMARY KEY ("id")
 );
+
+-- L'interface publique de Supabase ne doit ni lire ni écrire cette table. L'admin
+-- s'y connecte avec le compte qui la crée : cette protection ne l'arrête pas.
+ALTER TABLE "SitePublication" ENABLE ROW LEVEL SECURITY;

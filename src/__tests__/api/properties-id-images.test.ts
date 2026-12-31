@@ -145,10 +145,10 @@ describe('/api/properties/[id]/images', () => {
 
     it('limite à 20 images par propriété', async () => {
       setAuthenticated(true)
-      mockPrismaClient.property.findUnique.mockResolvedValue({
-        id: 'prop-123',
-        images: Array.from({ length: 18 }, (_, i) => ({ id: `img-${i}` })),
-      })
+      mockPrismaClient.property.findUnique.mockResolvedValue({ id: 'prop-123' })
+      mockPrismaClient.propertyImage.findMany.mockResolvedValue(
+        Array.from({ length: 18 }, (_, i) => ({ id: `img-${i}` }))
+      )
       mockPrismaClient.propertyImage.create.mockImplementation(async (args: { data: Record<string, unknown> }) => ({
         id: 'img-new',
         ...args.data,
@@ -351,8 +351,10 @@ describe('/api/properties/[id]/images', () => {
       setAuthenticated(true)
       mockPrismaClient.propertyImage.findUnique.mockResolvedValue({ id: 'a', propertyId: 'prop-123' })
 
-      await patch({ imageId: 'a', caption: ' Séjour ' })
-      await patch({ imageId: 'a', caption: '' })
+      mockPrismaClient.propertyImage.update.mockResolvedValue({ id: 'a' })
+
+      expect((await patch({ imageId: 'a', caption: ' Séjour ' })).status).toBe(200)
+      expect((await patch({ imageId: 'a', caption: '' })).status).toBe(200)
 
       expect(savedOrder()).toEqual([
         ['a', { caption: 'Séjour', alt: 'Séjour' }],

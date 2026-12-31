@@ -276,8 +276,14 @@ export function EnergyStep({
                   </FormControl>
                   <FormDescription className="text-xs">
                     Indiquée sur le DPE, souvent le 1er janvier de l&apos;année
-                    du diagnostic.
+                    du diagnostic. Le site affiche l&apos;année.
                   </FormDescription>
+                  {field.value && !/-(01-01|12-31)$/.test(field.value) && (
+                    <p className="text-xs text-amber-700">
+                      Le site n&apos;accepte qu&apos;un 1er janvier ou un 31
+                      décembre. Avec cette date, il affichera « à compléter ».
+                    </p>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}

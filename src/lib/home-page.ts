@@ -27,7 +27,7 @@ const select = {
   finance: {
     select: { price: true, charges: true, depot: true, chargesType: true },
   },
-  characteristics: { select: { surface: true, rooms: true } },
+  characteristics: { select: { surface: true, rooms: true, roomsLabel: true } },
   location: { select: { neighborhood: true } },
   images: { select: { url: true }, orderBy: IMAGE_ORDER, take: 5 },
 } satisfies Prisma.PropertySelect;
@@ -96,36 +96,36 @@ export async function saveHomePlaces(value: unknown) {
 }
 
 /**
- * Les ventes à montrer. Le site prend les plus récentes parmi les ventes
- * publiées : choisir, c'est publier celles-ci et retirer les autres.
+ * Montrer ou retirer une vente, sans toucher aux autres. Le site prend les plus
+ * récentes parmi les ventes publiées : en retirer une fait remonter la suivante.
  */
-export async function saveSales(value: unknown) {
-  const ids = checkIds(value, SALES_PLACES, `${SALES_PLACES} ventes au plus.`);
+export async function saveSale(id: unknown, shown: unknown) {
+  if (typeof id !== "string" || typeof shown !== "boolean") {
+    throw new PropertyInputError("Choix de vente invalide.");
+  }
 
   await prisma.$transaction(async (tx) => {
-    const chosen = await tx.property.findMany({
-      where: { id: { in: ids }, status: "VENDU" },
+    const sales = await tx.property.findMany({
+      where: { status: "VENDU" },
       select,
     });
-    if (chosen.length !== ids.length) {
-      throw new PropertyInputError("Un de ces biens n'est plus vendu.");
-    }
-    for (const property of chosen) {
-      const [reason] = missingForSale(property);
+    const sale = sales.find((property) => property.id === id);
+    if (!sale) throw new PropertyInputError("Ce bien n'est plus vendu.");
+
+    if (shown) {
+      const [reason] = missingForSale(sale);
       if (reason) {
         throw new PropertyInputError(
-          `Le bien ${property.reference} ne peut pas être montré : ${reason}.`,
+          `Le bien ${sale.reference} ne peut pas être montré : ${reason}.`,
+        );
+      }
+      const others = sales.filter((property) => property.id !== id);
+      if (salesOnHome(others).length >= SALES_PLACES) {
+        throw new PropertyInputError(
+          `${SALES_PLACES} ventes sont déjà montrées. Retirez-en une d'abord.`,
         );
       }
     }
-
-    await tx.property.updateMany({
-      where: { status: "VENDU", isPublished: true, id: { notIn: ids } },
-      data: { isPublished: false },
-    });
-    await tx.property.updateMany({
-      where: { id: { in: ids }, isPublished: false },
-      data: { isPublished: true },
-    });
+    await tx.property.update({ where: { id }, data: { isPublished: shown } });
   });
 }

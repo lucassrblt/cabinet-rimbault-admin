@@ -47,7 +47,7 @@ export function ImagesStep({ form, photos }: ImagesStepProps) {
                 </FormControl>
                 <FormDescription className="ml-6">
                   {isSold
-                    ? "La vente peut apparaître dans « Vendus par notre agence », sur l'accueil"
+                    ? "La vente peut apparaître dans « Nos dernières ventes », sur l'accueil"
                     : "L'annonce sera sur le site après sa prochaine mise à jour"}
                 </FormDescription>
               </FormItem>

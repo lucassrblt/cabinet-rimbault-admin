@@ -101,6 +101,7 @@ export const mockPrismaClient = {
     update: vi.fn(),
     delete: vi.fn(),
   },
+  $queryRaw: vi.fn(),
   $transaction: vi.fn((callback) => callback(mockPrismaClient)),
 }
 

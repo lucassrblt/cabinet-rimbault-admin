@@ -56,10 +56,10 @@ export function siteState(
     if (builtAt) return "late";
   }
 
-  // Site injoignable : la dernière demande est la meilleure date connue.
-  const shown = builtAt ?? requestedAt;
-  if (changedAt && (!shown || changedAt > shown)) return "pending";
-  return shown ? "upToDate" : "unknown";
+  // Sans la date du site, rien ne prouve que la dernière demande a abouti.
+  const since = builtAt ?? requestedAt;
+  if (changedAt && (!since || changedAt > since)) return "pending";
+  return builtAt ? "upToDate" : "unknown";
 }
 
 /** Date des données du site en ligne ; `null` si elle est illisible. */
@@ -133,20 +133,23 @@ export async function requestSiteUpdate(): Promise<SiteStatus> {
   });
   if (count === 0) throw inProgress;
 
-  let accepted = false;
+  let refused = true;
   try {
     const response = await fetch(hook, {
       method: "POST",
       signal: AbortSignal.timeout(10000),
     });
-    accepted = response.ok;
-    if (!accepted) console.error(`Fabrication du site refusée (${response.status})`);
-  } catch {
+    refused = !response.ok;
+    if (refused) console.error(`Fabrication du site refusée (${response.status})`);
+  } catch (error) {
+    // Pas de réponse à temps : la demande est peut-être partie. On la garde,
+    // sinon un second essai lancerait une seconde fabrication.
+    refused = (error as Error)?.name !== "TimeoutError";
     // L'erreur n'est pas écrite : elle pourrait contenir l'adresse secrète.
     console.error("Fabrication du site : l'hébergeur ne répond pas");
   }
 
-  if (!accepted) {
+  if (refused) {
     await prisma.sitePublication.updateMany({
       where: { id: ID, requestedAt },
       data: { requestedAt: dates.requestedAt },

@@ -8,7 +8,7 @@
 export const HOME_LARGE_PLACES = 3;
 export const HOME_PLACES = 5;
 
-/** « Vendus par notre agence » : trois ventes, sinon la section est masquée. */
+/** « Nos dernières ventes » : trois ventes, sinon la section est masquée. */
 export const SALES_PLACES = 3;
 
 const ONLINE_STATUSES = ["DISPONIBLE", "SOUS_OFFRE", "SOUS_COMPROMIS"];

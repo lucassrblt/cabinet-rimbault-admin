@@ -299,8 +299,15 @@ export function PropertyForm({
     });
   };
 
-  // Annonce existante : l'écran change tout de suite, l'enregistrement suit. En
-  // cas d'échec, on relit les photos telles qu'elles sont en base.
+  // Après un échec, l'écran montre les photos telles qu'elles sont en base.
+  const reloadPhotos = async () => {
+    const response = await fetch(`/api/properties/${propertyId}/images`).catch(
+      () => null,
+    );
+    if (response?.ok) setPhotos(toPhotos(await response.json()));
+  };
+
+  // Annonce existante : l'écran change tout de suite, l'enregistrement suit.
   const savePhotos = (next: Photo[], method: string, body?: object, query = "") => {
     setPhotos(next);
     const url = `/api/properties/${propertyId}/images`;
@@ -315,8 +322,7 @@ export function PropertyForm({
         notifySiteChanged();
       } catch (error) {
         showPhotoError(error);
-        const response = await fetch(url).catch(() => null);
-        if (response?.ok) setPhotos(toPhotos(await response.json()));
+        await reloadPhotos();
       }
     });
   };
@@ -350,6 +356,7 @@ export function PropertyForm({
       }
     } catch (error) {
       showPhotoError(error);
+      await reloadPhotos();
     } finally {
       setIsUploadingImages(false);
     }

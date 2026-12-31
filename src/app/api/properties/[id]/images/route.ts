@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/api-auth"
 import { deleteFromStorage, BUCKETS } from "@/lib/supabase"
@@ -10,21 +11,38 @@ export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+/**
+ * Lit puis écrit les photos d'un bien sans qu'un autre appareil s'intercale :
+ * deux envois simultanés donneraient deux photos principales.
+ */
+const withLockedPhotos = <T>(
+  propertyId: string,
+  write: (tx: Prisma.TransactionClient) => Promise<T>
+) =>
+  prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Property" WHERE "id" = ${propertyId} FOR UPDATE`
+      return write(tx)
+    },
+    { timeout: 20000 }
+  )
+
 /** Écrit l'ordre complet des photos. La première devient la principale. */
-async function saveOrder(imageIds: string[]) {
-  await prisma.$transaction(async (tx) => {
-    for (const [index, id] of imageIds.entries()) {
-      await tx.propertyImage.update({
-        where: { id },
-        data: { order: index, isMain: index === 0 },
-      })
-    }
-  })
+async function saveOrder(tx: Prisma.TransactionClient, imageIds: string[]) {
+  for (const [index, id] of imageIds.entries()) {
+    await tx.propertyImage.update({
+      where: { id },
+      data: { order: index, isMain: index === 0 },
+    })
+  }
 }
 
 /** Les photos du bien, dans l'ordre affiché. */
-async function orderedIds(propertyId: string): Promise<string[]> {
-  const images = await prisma.propertyImage.findMany({
+async function orderedIds(
+  tx: Prisma.TransactionClient,
+  propertyId: string
+): Promise<string[]> {
+  const images = await tx.propertyImage.findMany({
     where: { propertyId },
     orderBy: IMAGE_ORDER,
     select: { id: true },
@@ -71,7 +89,7 @@ export async function POST(
     // Vérifier que la propriété existe
     const property = await prisma.property.findUnique({
       where: { id },
-      include: { images: true },
+      select: { id: true },
     })
 
     if (!property) {
@@ -81,25 +99,6 @@ export async function POST(
       )
     }
 
-    const existingImagesCount = property.images.length
-    // Après une suppression, le nombre de photos ne suffit plus : on part du
-    // dernier rang utilisé.
-    const startOrder = Math.max(
-      existingImagesCount,
-      ...property.images.map((image) => (image.order ?? 0) + 1)
-    )
-
-    // Limiter à 20 images total
-    const maxNewImages = 20 - existingImagesCount
-    const imagesToCreate = images.slice(0, maxNewImages)
-
-    if (imagesToCreate.length < images.length) {
-      console.warn(
-        `Limite de 20 images atteinte. ${images.length - imagesToCreate.length} images ignorées.`
-      )
-    }
-
-    // Créer les entrées en base de données
     interface ImageInput {
       url: string
       caption?: string
@@ -107,24 +106,45 @@ export async function POST(
       width?: number | null
       height?: number | null
     }
-    const createdImages = await Promise.all(
-      imagesToCreate.map((img: ImageInput, index: number) =>
-        prisma.propertyImage.create({
-          data: {
-            url: img.url,
-            // Le site lit `caption`, les documents de l'admin lisent `alt`.
-            caption: img.caption?.trim() || null,
-            alt: img.caption?.trim() ?? "",
-            order: startOrder + index,
-            isMain: existingImagesCount === 0 && index === 0,
-            propertyId: id,
-            size: img.size || 0,
-            width: img.width ?? null,
-            height: img.height ?? null,
-          },
-        })
+
+    const createdImages = await withLockedPhotos(id, async (tx) => {
+      // Les rangs sont remis à la suite : les nouvelles photos vont à la fin.
+      const current = await orderedIds(tx, id)
+      await saveOrder(tx, current)
+
+      // Limiter à 20 images total
+      const imagesToCreate: ImageInput[] = images.slice(
+        0,
+        Math.max(0, 20 - current.length)
       )
-    )
+      if (imagesToCreate.length < images.length) {
+        console.warn(
+          `Limite de 20 images atteinte. ${images.length - imagesToCreate.length} images ignorées.`
+        )
+      }
+
+      const created = []
+      for (const [index, img] of imagesToCreate.entries()) {
+        const order = current.length + index
+        created.push(
+          await tx.propertyImage.create({
+            data: {
+              url: img.url,
+              // Le site lit `caption`, les documents de l'admin lisent `alt`.
+              caption: img.caption?.trim() || null,
+              alt: img.caption?.trim() ?? "",
+              order,
+              isMain: order === 0,
+              propertyId: id,
+              size: img.size || 0,
+              width: img.width ?? null,
+              height: img.height ?? null,
+            },
+          })
+        )
+      }
+      return created
+    })
 
     await photosChanged(id)
 
@@ -235,12 +255,11 @@ export async function DELETE(
     }
 
     // Supprimer l'entrée en base de données
-    await prisma.propertyImage.delete({
-      where: { id: imageId },
-    })
-
     // La suivante remonte : elle devient la principale si c'était la première.
-    await saveOrder(await orderedIds(id))
+    await withLockedPhotos(id, async (tx) => {
+      await tx.propertyImage.delete({ where: { id: imageId } })
+      await saveOrder(tx, await orderedIds(tx, id))
+    })
     await photosChanged(id)
 
     return NextResponse.json({ success: true })
@@ -270,11 +289,15 @@ export async function PATCH(
 
     if (Array.isArray(imageIds)) {
       // Une liste incomplète laisserait deux photos au même rang.
-      const current = await orderedIds(id)
-      const complete =
-        current.length > 0 &&
-        imageIds.length === current.length &&
-        current.every((currentId) => imageIds.includes(currentId))
+      const complete = await withLockedPhotos(id, async (tx) => {
+        const current = await orderedIds(tx, id)
+        const same =
+          current.length > 0 &&
+          imageIds.length === current.length &&
+          current.every((currentId) => imageIds.includes(currentId))
+        if (same) await saveOrder(tx, imageIds)
+        return same
+      })
       if (!complete) {
         return NextResponse.json(
           { error: "Les photos de cette annonce ont changé. Rechargez la page." },
@@ -282,7 +305,6 @@ export async function PATCH(
         )
       }
 
-      await saveOrder(imageIds)
       await photosChanged(id)
       return NextResponse.json({ success: true })
     }

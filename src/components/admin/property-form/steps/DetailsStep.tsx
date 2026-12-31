@@ -379,7 +379,12 @@ export function DetailsStep({ form }: DetailsStepProps) {
               name="toiletsSeparate"
               label="Toilettes séparées"
             />
-            <BooleanField form={form} name="hasGuardian" label="Gardien" />
+            <BooleanField
+              form={form}
+              name="hasGuardian"
+              label="Gardien"
+              help="Affiché pour une vente en copropriété"
+            />
             <BooleanField
               form={form}
               name="hasDressing"

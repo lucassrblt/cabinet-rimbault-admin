@@ -49,6 +49,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { notifySiteChanged } from "@/components/admin/site-changed";
 import {
   isClosed,
   missingForSale,
@@ -297,6 +298,7 @@ export default function PropertiesPage() {
 
       const property = properties.find((p) => p.id === propertyToDelete.id);
       setProperties((prev) => prev.filter((p) => p.id !== propertyToDelete.id));
+      notifySiteChanged();
       setDeleteDialogOpen(false);
       setPropertyToDelete(null);
 

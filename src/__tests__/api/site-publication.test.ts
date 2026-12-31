@@ -25,8 +25,8 @@ describe('état du site', () => {
   it('signale une fabrication qui n’arrive jamais', () => {
     const late = new Date(at(5).getTime() + BUILD_TIMEOUT_MS + 1)
     expect(state(at(4), at(5), at(1), late)).toBe('late')
-    // Site injoignable : la demande reste la seule date connue.
-    expect(state(at(4), at(5), null, late)).toBe('upToDate')
+    // Site illisible : on ne dit jamais « à jour » sans preuve.
+    expect(state(at(4), at(5), null, late)).toBe('unknown')
     expect(state(at(6), at(5), null, late)).toBe('pending')
   })
 })
@@ -107,6 +107,17 @@ describe('/api/site-publication', () => {
       expect.objectContaining({ data: { requestedAt: null } })
     )
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('secrete')
+  })
+
+  it('garde la demande si l’hébergeur tarde : elle est peut-être partie', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === HOOK) throw new DOMException('trop long', 'TimeoutError')
+      return Response.json({ donnees: at(0).toISOString() })
+    })
+    const response = await POST()
+    expect(response.status).toBe(200)
+    expect((await response.json()).state).toBe('building')
+    expect(mockPrismaClient.sitePublication.updateMany).toHaveBeenCalledTimes(1)
   })
 
   it('sans adresse réglée, le dit sans rien lancer', async () => {

@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SortableItem, SortableList } from "@/components/admin/Sortable";
+import { PROPERTY_TYPE_OPTIONS } from "@/components/admin/property-form/constants";
 import { notifySiteChanged } from "@/components/admin/site-changed";
 import { useToast } from "@/hooks/use-toast";
 import type { HomePage } from "@/lib/home-page";
@@ -33,11 +34,24 @@ type Listing = HomePage["online"][number];
 type Sale = HomePage["sales"][number];
 
 /** Le nom que le site affiche. */
-function siteTitle({ siteName, characteristics, title }: Listing) {
+function siteTitle(listing: Listing) {
+  const { siteName, characteristics, propertyType, title } = listing;
   if (siteName) return siteName;
   if (!characteristics) return title;
-  const { rooms, surface } = characteristics;
-  return `${rooms > 1 ? `${rooms} pièces` : "Studio"} de ${Math.round(surface)} m²`;
+  const { rooms, roomsLabel, surface } = characteristics;
+  const isShop = propertyType === "LOCAL_COMMERCIAL";
+  const isFlat = propertyType === "APPARTEMENT";
+  const type = isShop
+    ? "Boutique"
+    : isFlat && rooms === 1
+      ? "Studio"
+      : (PROPERTY_TYPE_OPTIONS.find(({ value }) => value === propertyType)?.label ??
+        "Bien");
+  const count = roomsLabel || (!isShop && rooms > 1 ? `${rooms} pièces` : "");
+  const name = [!(isFlat && count && rooms !== 1) && type, count]
+    .filter(Boolean)
+    .join(" ");
+  return `${name} de ${Math.round(surface)} m²`;
 }
 
 const month = (date: string | Date) =>
@@ -116,7 +130,8 @@ export default function HomePageScreen() {
   // L'écran montre le choix tout de suite, puis la réponse du serveur fait foi.
   const save = async (choice: {
     propertyIds?: string[];
-    saleIds?: string[];
+    saleId?: string;
+    shown?: boolean;
   }) => {
     if (saving.current) return;
     saving.current = true;
@@ -200,14 +215,8 @@ export default function HomePageScreen() {
   };
 
   const shownSales = sales.filter((sale) => sale.shown);
-  const toggleSale = (sale: Sale) => {
-    const current = shownSales.map(({ id }) => id);
-    save({
-      saleIds: sale.shown
-        ? current.filter((id) => id !== sale.id)
-        : [...current, sale.id],
-    });
-  };
+  const toggleSale = (sale: Sale) =>
+    save({ saleId: sale.id, shown: !sale.shown });
   const saleState = (sale: Sale) => {
     if (sale.shown) return "Sur l'accueil";
     if (sale.missing.length > 0) return `À compléter : ${sale.missing.join(", ")}`;
@@ -234,8 +243,8 @@ export default function HomePageScreen() {
           <CardDescription>
             L&apos;accueil montre {HOME_PLACES} biens : les {HOME_LARGE_PLACES}{" "}
             premiers en grand, les deux suivants en petit. Faites glisser la
-            poignée pour changer l&apos;ordre. La page « Nos biens » commence par
-            les mêmes.
+            poignée pour changer l&apos;ordre. La page « Nos biens » suit le
+            même ordre, ventes et locations à part.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">

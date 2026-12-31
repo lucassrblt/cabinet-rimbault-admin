@@ -145,6 +145,12 @@ describe('propertyFormSchema — règles du site', () => {
     ).toEqual([])
   })
 
+  it('accepte des émissions à zéro, mais pas une consommation à zéro en ligne', () => {
+    const home = { ...validProperty, energyClass: 'A', gesClass: 'A' }
+    expect(failedPaths({ ...home, energyValue: 50, gesValue: 0 })).toEqual([])
+    expect(failedPaths({ ...home, energyValue: 0, gesValue: 0 })).toEqual(['energyValue'])
+  })
+
   it.each([
     ['hors ligne', { isPublished: false }],
     ['vendu', { status: 'VENDU' }],
