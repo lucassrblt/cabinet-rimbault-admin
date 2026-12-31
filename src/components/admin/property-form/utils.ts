@@ -25,7 +25,6 @@ export function apiDataToFormData(
       data.transactionType as PropertyFormData["transactionType"],
     status: data.status as PropertyFormData["status"],
     isPublished: data.isPublished,
-    isFeatured: data.isFeatured,
     isExclusive: data.isExclusive,
     availableFrom: toDateInput(data.availableFrom),
     soldAt: toDateInput(data.soldAt),
@@ -42,7 +41,6 @@ export function apiDataToFormData(
     optionLabel: data.optionLabel,
     optionPrice: data.optionPrice,
     recentWorks: data.recentWorks,
-    homeOrder: data.homeOrder,
     roomDetails: (data.rooms_details ?? []).map((room) => ({
       type: room.type,
       name: room.name,
@@ -53,7 +51,13 @@ export function apiDataToFormData(
     })),
 
     // Finance
-    price: data.finance?.price ?? 0,
+    // Le formulaire demande le loyer charges comprises et l'enregistre ainsi :
+    // un ancien loyer hors charges est converti, sinon il baisserait sur le site.
+    price:
+      (data.finance?.price ?? 0) +
+      (data.transactionType === "LOCATION" && !data.finance?.chargesIncluses
+        ? (data.finance?.charges ?? 0)
+        : 0),
     charges: data.finance?.charges,
     chargesIncluses: data.finance?.chargesIncluses ?? false,
     honoraires: data.finance?.honoraires,
@@ -90,6 +94,8 @@ export function apiDataToFormData(
     roomsLabel: data.characteristics?.roomsLabel,
     surfaceCarrez: data.characteristics?.surfaceCarrez,
     surfaceJardin: data.characteristics?.surfaceJardin,
+    surfaceSejour: data.characteristics?.surfaceSejour,
+    surfaceCuisine: data.characteristics?.surfaceCuisine,
     levelsCount: data.characteristics?.levelsCount,
     toiletsSeparate: data.characteristics?.toiletsSeparate ?? false,
     kitchenType: data.characteristics?.kitchenType,
@@ -105,6 +111,9 @@ export function apiDataToFormData(
     hasGarage: data.amenities?.hasGarage ?? false,
     hasCellar: data.amenities?.hasCellar ?? false,
     hasElevator: data.amenities?.hasElevator ?? false,
+    hasLoggia: data.amenities?.hasLoggia ?? false,
+    hasRoofTerrace: data.amenities?.hasRoofTerrace ?? false,
+    hasBox: data.amenities?.hasBox ?? false,
     hasPool: data.amenities?.hasPool ?? false,
     parkingType: data.amenities?.parkingType,
     cellarLocation: data.amenities?.cellarLocation,
@@ -162,7 +171,6 @@ export function formDataToApiData(data: PropertyFormData) {
     transactionType: data.transactionType,
     status: data.status,
     isPublished: data.isPublished,
-    isFeatured: data.isFeatured,
     isExclusive: data.isExclusive,
     availableFrom: toIsoDate(data.availableFrom),
     soldAt: toIsoDate(data.soldAt),
@@ -178,7 +186,6 @@ export function formDataToApiData(data: PropertyFormData) {
     optionLabel: data.optionLabel || null,
     optionPrice: data.optionPrice || null,
     recentWorks: data.recentWorks || null,
-    homeOrder: data.homeOrder || null,
     rooms_details: (data.roomDetails ?? []).map((room) => ({
       ...room,
       // Sans nom saisi, la pièce prend celui de son type.
@@ -189,16 +196,17 @@ export function formDataToApiData(data: PropertyFormData) {
       description: room.description || null,
     })),
 
+    // `?? null` : un zéro saisi reste un zéro (étage 0, sans charges).
     finance: {
       price: data.price,
-      charges: data.charges || null,
+      charges: data.charges ?? null,
       // Le formulaire demande le loyer d'une location charges comprises.
       chargesIncluses:
         data.transactionType === "LOCATION" ? true : data.chargesIncluses,
-      honoraires: data.honoraires || null,
+      honoraires: data.honoraires ?? null,
       honorairesType: data.honorairesType || null,
-      honorairesPct: data.honorairesPct || null,
-      taxeFonciere: data.taxeFonciere || null,
+      honorairesPct: data.honorairesPct ?? null,
+      taxeFonciere: data.taxeFonciere ?? null,
       chargesType: data.chargesType || null,
       depot: data.depot ?? null,
       // Un montant nul reste un montant saisi : le locataire ne paie rien.
@@ -222,17 +230,19 @@ export function formDataToApiData(data: PropertyFormData) {
       rooms: data.rooms,
       bedrooms: data.bedrooms,
       bathrooms: data.bathrooms,
-      showerRooms: data.showerRooms || null,
-      toilets: data.toilets || null,
-      floor: data.floor || null,
+      showerRooms: data.showerRooms ?? null,
+      toilets: data.toilets ?? null,
+      floor: data.floor ?? null,
       floorIsRezDeChaussee: data.floorIsRezDeChaussee ?? false,
-      totalFloors: data.totalFloors || null,
+      totalFloors: data.totalFloors ?? null,
       yearBuilt: data.yearBuilt || null,
       renovatedYear: data.renovatedYear || null,
       roomsLabel: data.roomsLabel || null,
       surfaceCarrez: data.surfaceCarrez || null,
       surfaceJardin: data.surfaceJardin || null,
-      levelsCount: data.levelsCount || null,
+      surfaceSejour: data.surfaceSejour || null,
+      surfaceCuisine: data.surfaceCuisine || null,
+      levelsCount: data.levelsCount ?? null,
       toiletsSeparate: data.toiletsSeparate,
       kitchenType: data.kitchenType || null,
       orientation: data.orientation || null,
@@ -248,6 +258,9 @@ export function formDataToApiData(data: PropertyFormData) {
       hasGarage: data.hasGarage,
       hasCellar: data.hasCellar,
       hasElevator: data.hasElevator,
+      hasLoggia: data.hasLoggia,
+      hasRoofTerrace: data.hasRoofTerrace,
+      hasBox: data.hasBox,
       hasPool: data.hasPool,
       parkingType: data.parkingType || null,
       cellarLocation: data.cellarLocation || null,
@@ -278,7 +291,7 @@ export function formDataToApiData(data: PropertyFormData) {
     copro: {
       isInCopro: data.isInCopro,
       coprLots: data.coprLots || null,
-      coprCharges: data.coprCharges || null,
+      coprCharges: data.coprCharges ?? null,
       coprProcedure: data.coprProcedure,
       coprProcedureDetails: data.coprProcedureDetails || null,
     },

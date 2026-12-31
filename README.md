@@ -227,6 +227,8 @@ Tous les enums sont en français (`VENTE`, `DISPONIBLE`, `NOUVEAU`, etc.).
 |----------|--------|-------------|
 | `DATABASE_URL` | ✅ | URL PostgreSQL |
 | `NEXTAUTH_SECRET` | ✅ | Clé secrète NextAuth |
+| `SITE_BUILD_HOOK_URL` | ❌ | **Secret.** Lien de fabrication du site chez son hébergeur, appelé par « Mettre le site à jour ». Sans lui, le bouton indique qu'il n'est pas réglé |
+| `SITE_URL` | ❌ | Adresse du site, `https://cabinet-rimbault.fr` par défaut. Sert à lire la date de ses annonces |
 | `NEXTAUTH_URL` | ✅ | URL de l'application |
 | `NEXT_PUBLIC_SUPABASE_URL` | ✅ | URL du projet Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Clé anonyme Supabase |

@@ -83,6 +83,7 @@ export function RoomsField({ form }: { form: UseFormReturn<PropertyFormData> }) 
               name={`roomDetails.${index}.description`}
               label="Précision"
               placeholder="Avec placard"
+              help="Pas affichée sur le site"
             />
           </div>
         </div>

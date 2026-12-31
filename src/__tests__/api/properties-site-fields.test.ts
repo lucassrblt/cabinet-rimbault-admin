@@ -6,7 +6,6 @@ import { mockFullProperty, mockPropertyBase } from '../mocks/fixtures'
 
 import { POST } from '@/app/api/properties/route'
 import { PUT } from '@/app/api/properties/[id]/route'
-import { PATCH } from '@/app/api/properties/[id]/images/route'
 
 const params = { params: Promise.resolve({ id: 'prop-123' }) }
 
@@ -29,7 +28,6 @@ describe('Champs du site vitrine', () => {
       ...mockFullProperty,
       isPublished: true,
       isFeatured: false,
-      homeOrder: null,
     })
     mockPrismaClient.property.update.mockResolvedValue(mockPropertyBase)
     mockPrismaClient.property.create.mockResolvedValue(mockPropertyBase)
@@ -69,38 +67,40 @@ describe('Champs du site vitrine', () => {
     expect(updated().publishedAt).toBeInstanceOf(Date)
   })
 
-  it('refuse un quatrième bien mis en avant', async () => {
-    mockPrismaClient.property.findMany.mockResolvedValue([
-      { reference: 'A' },
-      { reference: 'B' },
-      { reference: 'C' },
-    ])
+  it('n’écrit jamais la place à l’accueil, même reçue d’un ancien onglet', async () => {
+    const response = await PUT(request('PUT', { title: 'Titre', homeOrder: 1 }), params)
 
-    const response = await PUT(request('PUT', { isFeatured: true }), params)
-
-    expect(response.status).toBe(400)
-    expect((await response.json()).error).toContain('A, B, C')
-    expect(mockPrismaClient.property.update).not.toHaveBeenCalled()
+    expect(response.status).toBe(200)
+    expect(updated()).not.toHaveProperty('homeOrder')
   })
 
-  it('laisse modifier un bien déjà mis en avant', async () => {
+  it.each([
+    ['en ligne', { isPublished: true }, 1],
+    ['hors ligne', { isPublished: false }, 0],
+  ])('note que le site est à refaire pour un bien %s : %o', async (_, state, times) => {
     mockPrismaClient.property.findUnique.mockResolvedValue({
       ...mockFullProperty,
-      isFeatured: true,
+      status: 'DISPONIBLE',
+      ...state,
     })
-    mockPrismaClient.property.findMany.mockResolvedValue([{}, {}, {}])
-
-    const response = await PUT(request('PUT', { isFeatured: true }), params)
-    expect(response.status).toBe(200)
+    mockPrismaClient.property.update.mockResolvedValue({
+      ...mockPropertyBase,
+      status: 'DISPONIBLE',
+      ...state,
+    })
+    await PUT(request('PUT', { title: 'Titre' }), params)
+    expect(mockPrismaClient.sitePublication.upsert).toHaveBeenCalledTimes(times)
   })
 
-  it('refuse une place d’accueil déjà prise', async () => {
-    mockPrismaClient.property.findMany.mockResolvedValue([{ reference: '09.367' }])
-
-    const response = await PUT(request('PUT', { homeOrder: 1 }), params)
-
-    expect(response.status).toBe(400)
-    expect((await response.json()).error).toContain('09.367')
+  it('enregistre l’annonce même si le suivi du site échoue', async () => {
+    mockPrismaClient.property.update.mockResolvedValue({
+      ...mockPropertyBase,
+      status: 'DISPONIBLE',
+      isPublished: true,
+    })
+    mockPrismaClient.sitePublication.upsert.mockRejectedValue(new Error('table absente'))
+    const response = await PUT(request('PUT', { title: 'Titre' }), params)
+    expect(response.status).toBe(200)
   })
 
   it('refuse plus de trois points forts', async () => {
@@ -128,30 +128,5 @@ describe('Champs du site vitrine', () => {
       { name: 'Séjour', surface: 24, order: 0, propertyId: 'prop-123' },
       { name: 'Chambre', surface: null, order: 1, propertyId: 'prop-123' },
     ])
-  })
-
-  it('réordonne les photos et refuse celle d’un autre bien', async () => {
-    mockPrismaClient.propertyImage.findMany.mockResolvedValue([{ id: 'b' }, { id: 'a' }])
-    const ok = await PATCH(request('PATCH', { imageIds: ['b', 'a'] }), params)
-    expect(ok.status).toBe(200)
-    expect(mockPrismaClient.propertyImage.update.mock.calls.map(([c]) => c)).toEqual([
-      { where: { id: 'b' }, data: { order: 0 } },
-      { where: { id: 'a' }, data: { order: 1 } },
-    ])
-
-    mockPrismaClient.propertyImage.findMany.mockResolvedValue([{ id: 'a' }])
-    const refused = await PATCH(request('PATCH', { imageIds: ['a', 'autre'] }), params)
-    expect(refused.status).toBe(404)
-  })
-
-  it('enregistre la description d’une photo', async () => {
-    mockPrismaClient.propertyImage.findUnique.mockResolvedValue({
-      id: 'a',
-      propertyId: 'prop-123',
-    })
-    await PATCH(request('PATCH', { imageId: 'a', alt: ' Séjour ' }), params)
-    expect(mockPrismaClient.propertyImage.update.mock.calls[0][0].data).toEqual({
-      alt: 'Séjour',
-    })
   })
 })

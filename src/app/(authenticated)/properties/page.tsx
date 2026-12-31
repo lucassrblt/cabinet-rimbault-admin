@@ -8,7 +8,6 @@ import {
   Search,
   Filter,
   MoreHorizontal,
-  Eye,
   Pencil,
   Trash2,
   Tag,
@@ -50,8 +49,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import {
+  isClosed,
+  missingForSale,
+  salesOnHome,
+  whyNotOnline,
+  type SiteProperty,
+} from "@/lib/site-rules";
 
-interface PropertyData {
+interface PropertyData extends SiteProperty {
   id: string;
   reference: string;
   title: string;
@@ -60,9 +66,7 @@ interface PropertyData {
   status: string;
   isPublished: boolean;
   createdAt: string;
-  finance?: {
-    price: number;
-  } | null;
+  finance?: (NonNullable<SiteProperty["finance"]> & { price: number }) | null;
   location?: {
     city: string;
   } | null;
@@ -129,6 +133,62 @@ function formatPrice(price: number | undefined, transactionType: string) {
   return `${price.toLocaleString("fr-FR")} €`;
 }
 
+const VIEWS = [
+  { value: "all", label: "Toutes" },
+  { value: "online", label: "En ligne" },
+  { value: "offline", label: "Hors ligne" },
+  { value: "sold", label: "Vendus et loués" },
+] as const;
+type View = (typeof VIEWS)[number]["value"];
+
+function viewOf(property: PropertyData): View {
+  if (property.status === "VENDU" || property.status === "LOUE") return "sold";
+  return whyNotOnline(property).length === 0 ? "online" : "offline";
+}
+
+/** Colonne « Sur le site » : l'état, et ce qui bloque un bien publié. */
+function sitePresence(property: PropertyData, shownSales: PropertyData[]) {
+  const good = "bg-green-50 text-green-700 border-green-200";
+  const blocked = "bg-amber-50 text-amber-700 border-amber-200";
+  const off = "bg-muted text-muted-foreground border-border";
+
+  if (property.status === "VENDU") {
+    if (shownSales.includes(property)) return { label: "Accueil", className: good };
+    const missing = missingForSale(property);
+    return property.isPublished && missing.length > 0
+      ? { label: "À compléter", className: blocked, why: missing }
+      : { label: "Non", className: off };
+  }
+  const why = whyNotOnline(property);
+  if (why.length === 0) return { label: "En ligne", className: good };
+  return property.isPublished && !isClosed(property.status)
+    ? { label: "Bloquée", className: blocked, why }
+    : { label: "Non", className: off };
+}
+
+function SitePresenceCell({
+  label,
+  className,
+  why = [],
+}: {
+  label: string;
+  className: string;
+  why?: string[];
+}) {
+  return (
+    <>
+      <Badge variant="outline" className={className}>
+        {label}
+      </Badge>
+      {why.length > 0 && (
+        <span className="mt-1 block max-w-[180px] text-xs text-muted-foreground">
+          {why.join(", ")}
+        </span>
+      )}
+    </>
+  );
+}
+
 export default function PropertiesPage() {
   const router = useRouter();
   const { toast } = useToast();
@@ -137,6 +197,7 @@ export default function PropertiesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [view, setView] = useState<View>("all");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [propertyToDelete, setPropertyToDelete] = useState<{
     id: string;
@@ -156,14 +217,6 @@ export default function PropertiesPage() {
 
         const data = await response.json();
         setProperties(data);
-
-        // Toast de succès uniquement au premier chargement
-        if (data.length > 0) {
-          toast({
-            title: "Annonces chargées",
-            description: `${data.length} annonce${data.length > 1 ? "s" : ""} trouvée${data.length > 1 ? "s" : ""}`,
-          });
-        }
       } catch (error) {
         console.error("Error fetching properties:", error);
         toast({
@@ -180,6 +233,8 @@ export default function PropertiesPage() {
     fetchProperties();
   }, [toast]);
 
+  const shownSales = salesOnHome(properties);
+
   // Filtrer les propriétés
   const filteredProperties = properties.filter((property) => {
     // Filtre de recherche
@@ -192,6 +247,8 @@ export default function PropertiesPage() {
         .includes(query);
       if (!matchesTitle && !matchesRef && !matchesCity) return false;
     }
+
+    if (view !== "all" && viewOf(property) !== view) return false;
 
     // Filtre par type
     if (typeFilter !== "all" && property.propertyType !== typeFilter) {
@@ -280,6 +337,28 @@ export default function PropertiesPage() {
         </Link>
       </div>
 
+      <div className="flex flex-wrap gap-1 rounded-lg bg-secondary/95 p-1">
+        {VIEWS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view === value}
+            onClick={() => setView(value)}
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-medium transition-all ${
+              view === value
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:bg-card/50 hover:text-foreground"
+            }`}
+          >
+            {label} (
+            {value === "all"
+              ? properties.length
+              : properties.filter((p) => viewOf(p) === value).length}
+            )
+          </button>
+        ))}
+      </div>
+
       {/* Filters */}
       <Card className="shadow-card">
         <CardContent className="p-4">
@@ -321,6 +400,7 @@ export default function PropertiesPage() {
                 <SelectItem value="SOUS_OFFRE">Sous offre</SelectItem>
                 <SelectItem value="VENDU">Vendu</SelectItem>
                 <SelectItem value="LOUE">Loué</SelectItem>
+                <SelectItem value="ARCHIVE">Archivé</SelectItem>
                 <SelectItem value="BROUILLON">Brouillon</SelectItem>
               </SelectContent>
             </Select>
@@ -372,29 +452,29 @@ export default function PropertiesPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <TableHead className="hidden md:table-cell text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Réf.
                   </TableHead>
                   <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Titre
                   </TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <TableHead className="hidden md:table-cell text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Type
                   </TableHead>
                   <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Prix
                   </TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <TableHead className="hidden md:table-cell text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Ville
                   </TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <TableHead className="hidden md:table-cell text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Surface
                   </TableHead>
                   <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                     Statut
                   </TableHead>
                   <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                    Publié
+                    Sur le site
                   </TableHead>
                   <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wide w-[50px]"></TableHead>
                 </TableRow>
@@ -406,13 +486,16 @@ export default function PropertiesPage() {
                     className="group cursor-pointer"
                     onClick={() => handleRowClick(property.id)}
                   >
-                    <TableCell className="font-mono text-sm text-muted-foreground">
+                    <TableCell className="hidden font-mono text-sm text-muted-foreground md:table-cell">
                       {property.reference}
                     </TableCell>
                     <TableCell className="font-medium text-foreground">
                       {property.title}
+                      <span className="block font-mono text-xs font-normal text-muted-foreground md:hidden">
+                        {property.reference}
+                      </span>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="hidden text-muted-foreground md:table-cell">
                       {typeLabels[property.propertyType] ||
                         property.propertyType}
                     </TableCell>
@@ -422,10 +505,10 @@ export default function PropertiesPage() {
                         property.transactionType,
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="hidden md:table-cell text-muted-foreground">
                       {property.location?.city || "—"}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="hidden md:table-cell text-muted-foreground">
                       {property.characteristics?.surface
                         ? `${property.characteristics.surface} m²`
                         : "—"}
@@ -440,16 +523,7 @@ export default function PropertiesPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          property.isPublished
-                            ? "bg-green-50 text-green-700 border-green-200"
-                            : "bg-muted text-muted-foreground border-border"
-                        }
-                      >
-                        {property.isPublished ? "Oui" : "Non"}
-                      </Badge>
+                      <SitePresenceCell {...sitePresence(property, shownSales)} />
                     </TableCell>
                     <TableCell>
                       <DropdownMenu>
@@ -460,7 +534,8 @@ export default function PropertiesPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-8 w-8 transition-opacity focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                            aria-label={`Actions pour l'annonce ${property.reference}`}
                           >
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
@@ -473,16 +548,6 @@ export default function PropertiesPage() {
                             Actions
                           </DropdownMenuLabel>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="cursor-pointer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              // TODO: Implémenter la vue publique
-                            }}
-                          >
-                            <Eye className="mr-2 h-4 w-4" />
-                            Voir
-                          </DropdownMenuItem>
                           <DropdownMenuItem
                             className="cursor-pointer"
                             onClick={(e) => {

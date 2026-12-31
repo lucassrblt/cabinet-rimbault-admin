@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isClosed } from "@/lib/site-rules";
 import { ASNIERES_POSTAL_CODE, ROOM_TYPE_OPTIONS } from "./constants";
 
 // Champs facultatifs : vides, ils valent null
@@ -139,6 +140,9 @@ export const propertyFormSchema = z.object({
   hasGarage: z.boolean().default(false),
   hasCellar: z.boolean().default(false),
   hasElevator: z.boolean().default(false),
+  hasLoggia: z.boolean().default(false),
+  hasRoofTerrace: z.boolean().default(false),
+  hasBox: z.boolean().default(false),
   hasPool: z.boolean().default(false),
 
   // Construction
@@ -250,6 +254,8 @@ export const propertyFormSchema = z.object({
   // Surfaces, confort et stationnement
   surfaceCarrez: optionalSurface,
   surfaceJardin: optionalSurface,
+  surfaceSejour: optionalSurface,
+  surfaceCuisine: optionalSurface,
   levelsCount: z.coerce.number().int().min(0).optional().nullable(),
   toiletsSeparate: z.boolean().default(false),
   kitchenType: optionalText,
@@ -275,7 +281,6 @@ export const propertyFormSchema = z.object({
   cellarLocation: optionalText,
   hasBikeStorage: z.boolean().default(false),
   recentWorks: optionalText,
-  homeOrder: z.coerce.number().int().min(1).max(3).optional().nullable(),
   floorPlanUrl: optionalText,
   roomDetails: z
     .array(
@@ -308,7 +313,6 @@ export const propertyFormSchema = z.object({
 
   // Publication
   isPublished: z.boolean().default(false),
-  isFeatured: z.boolean().default(false),
   isExclusive: z.boolean().default(false),
 }).superRefine((data, ctx) => {
   for (const { path, message } of conditionalIssues(data)) {
@@ -318,6 +322,16 @@ export const propertyFormSchema = z.object({
 
 const isEmpty = (value: unknown) =>
   value === undefined || value === null || value === "" || value === 0;
+
+/**
+ * Les informations d'une annonce ne sont exigées que pour la montrer. Un bien
+ * hors ligne, vendu ou loué s'enregistre même incomplet : sinon on ne pourrait
+ * pas y corriger une seule ligne.
+ */
+export const mustBeComplete = (data: {
+  isPublished?: unknown;
+  status?: unknown;
+}) => Boolean(data.isPublished) && !isClosed(data.status);
 
 /** Un local commercial ou une classe « vierge » dispense des données d'énergie. */
 export function isEnergyOptional(data: {
@@ -345,19 +359,6 @@ export function conditionalIssues(
     if (isEmpty(data[path])) issues.push({ path, message });
   };
 
-  if (!isEnergyOptional(data)) {
-    require("energyClass", "La classe énergétique est obligatoire");
-    require("energyValue", "La consommation énergétique est obligatoire");
-    require("gesClass", "La classe GES est obligatoire");
-    require("gesValue", "Les émissions GES sont obligatoires");
-    require("annualEnergyCostMin", "Le montant minimum est obligatoire");
-    require("annualEnergyCostMax", "Le montant maximum est obligatoire");
-    require(
-      "dateReferenceEnergie",
-      "La date d'indexation des prix de l'énergie est obligatoire",
-    );
-  }
-
   // Une fourchette dont le minimum dépasse le maximum produirait une mention
   // légale absurde sur l'affiche vitrine.
   if (
@@ -369,6 +370,21 @@ export function conditionalIssues(
       path: "annualEnergyCostMin",
       message: "Le montant minimum ne peut pas dépasser le montant maximum",
     });
+  }
+
+  if (!mustBeComplete(data)) return issues;
+
+  if (!isEnergyOptional(data)) {
+    require("energyClass", "La classe énergétique est obligatoire");
+    require("energyValue", "La consommation énergétique est obligatoire");
+    require("gesClass", "La classe GES est obligatoire");
+    require("gesValue", "Les émissions GES sont obligatoires");
+    require("annualEnergyCostMin", "Le montant minimum est obligatoire");
+    require("annualEnergyCostMax", "Le montant maximum est obligatoire");
+    require(
+      "dateReferenceEnergie",
+      "La date d'indexation des prix de l'énergie est obligatoire",
+    );
   }
 
   if (data.postalCode === ASNIERES_POSTAL_CODE) {
@@ -392,6 +408,16 @@ export function conditionalIssues(
 
   if (data.transactionType === "LOCATION") {
     require("chargesType", "Précisez si les charges sont en provision ou au forfait");
+    // Zéro est une réponse : seul un champ vide est refusé.
+    if (data.charges === undefined || data.charges === null) {
+      issues.push({ path: "charges", message: "Indiquez les charges, ou 0" });
+    }
+    if (data.depot === undefined || data.depot === null) {
+      issues.push({
+        path: "depot",
+        message: "Indiquez le dépôt de garantie, ou 0",
+      });
+    }
   }
 
   return issues;

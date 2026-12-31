@@ -135,6 +135,8 @@ export interface PropertyApiData {
     roomsLabel?: string | null;
     surfaceCarrez?: number | null;
     surfaceJardin?: number | null;
+    surfaceSejour?: number | null;
+    surfaceCuisine?: number | null;
     levelsCount?: number | null;
     toiletsSeparate?: boolean;
     kitchenType?: string | null;
@@ -150,6 +152,9 @@ export interface PropertyApiData {
     hasGarage?: boolean;
     hasCellar?: boolean;
     hasElevator?: boolean;
+    hasLoggia?: boolean;
+    hasRoofTerrace?: boolean;
+    hasBox?: boolean;
     hasPool?: boolean;
     parkingType?: string | null;
     cellarLocation?: string | null;

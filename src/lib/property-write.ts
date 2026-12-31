@@ -1,4 +1,4 @@
-import type { Prisma, RoomType, Orientation } from "@prisma/client";
+import type { RoomType, Orientation } from "@prisma/client";
 
 /**
  * Écriture d'un bien : partie commune à la création (POST) et à la
@@ -10,7 +10,6 @@ import type { Prisma, RoomType, Orientation } from "@prisma/client";
 
 type Body = Record<string, unknown>;
 
-export const MAX_FEATURED = 3;
 export const MAX_HIGHLIGHTS = 3;
 
 /** Erreur de saisie : le message est montré tel quel à l'agent (réponse 400). */
@@ -49,14 +48,17 @@ export function propertyDates(body: Body) {
   return data;
 }
 
-/** Textes et réglages du site vitrine portés par `Property`. */
+/**
+ * Textes et réglages du site vitrine portés par `Property`. La place à
+ * l'accueil n'en fait pas partie : elle se choisit pour tous les biens à la
+ * fois (voir home-page.ts), et enregistrer une annonce n'y touche pas.
+ */
 export function propertySiteFields(body: Body) {
   const data: {
     -readonly [K in (typeof TEXT_FIELDS)[number]]?: string | null;
   } & {
     highlights?: string[];
     optionPrice?: number | null;
-    homeOrder?: number | null;
   } = {};
 
   for (const field of TEXT_FIELDS) {
@@ -80,14 +82,6 @@ export function propertySiteFields(body: Body) {
     data.optionPrice = body.optionPrice && price > 0 ? price : null;
   }
 
-  if (body.homeOrder !== undefined) {
-    const order = body.homeOrder ? Number(body.homeOrder) : null;
-    if (order !== null && ![1, 2, 3].includes(order)) {
-      throw new PropertyInputError("L'ordre à l'accueil est 1, 2 ou 3.");
-    }
-    data.homeOrder = order;
-  }
-
   return data;
 }
 
@@ -109,42 +103,4 @@ export function propertyRooms(value: unknown) {
       order,
     };
   });
-}
-
-/**
- * Trois biens mis en avant au plus, et un seul bien par place à l'accueil.
- * Un bien déjà dans ce cas reste modifiable : seul un nouveau choix est refusé.
- */
-export async function checkHomeLimits(
-  tx: Prisma.TransactionClient,
-  next: { id?: string; isFeatured?: boolean; homeOrder?: number | null },
-  current?: { isFeatured: boolean; homeOrder: number | null },
-) {
-  const others = next.id ? { id: { not: next.id } } : {};
-
-  if (next.isFeatured && !current?.isFeatured) {
-    const featured = await tx.property.findMany({
-      where: { ...others, isFeatured: true },
-      select: { reference: true },
-    });
-    if (featured.length >= MAX_FEATURED) {
-      throw new PropertyInputError(
-        `${MAX_FEATURED} biens sont déjà mis en avant (${featured
-          .map((p) => p.reference)
-          .join(", ")}). Retirez-en un d'abord.`,
-      );
-    }
-  }
-
-  if (next.homeOrder && next.homeOrder !== current?.homeOrder) {
-    const taken = await tx.property.findMany({
-      where: { ...others, homeOrder: next.homeOrder },
-      select: { reference: true },
-    });
-    if (taken.length > 0) {
-      throw new PropertyInputError(
-        `La place ${next.homeOrder} de l'accueil est déjà prise par le bien ${taken[0].reference}.`,
-      );
-    }
-  }
 }

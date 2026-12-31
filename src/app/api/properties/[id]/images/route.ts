@@ -2,11 +2,49 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/api-auth"
 import { deleteFromStorage, BUCKETS } from "@/lib/supabase"
+import { IMAGE_ORDER } from "@/lib/image-order"
+import { markSiteChanged } from "@/lib/site-publication"
 
 // Augmenter le timeout pour les opérations multiples (60 secondes)
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+
+/** Écrit l'ordre complet des photos. La première devient la principale. */
+async function saveOrder(imageIds: string[]) {
+  await prisma.$transaction(async (tx) => {
+    for (const [index, id] of imageIds.entries()) {
+      await tx.propertyImage.update({
+        where: { id },
+        data: { order: index, isMain: index === 0 },
+      })
+    }
+  })
+}
+
+/** Les photos du bien, dans l'ordre affiché. */
+async function orderedIds(propertyId: string): Promise<string[]> {
+  const images = await prisma.propertyImage.findMany({
+    where: { propertyId },
+    orderBy: IMAGE_ORDER,
+    select: { id: true },
+  })
+  return images.map((image) => image.id)
+}
+
+/**
+ * Date le bien après un changement de photo. Le site ne relit une fiche que si
+ * le bien a changé, et ne voit que ses cinq premières photos dans la liste :
+ * sans cette date, il garderait l'ancien ordre jusqu'au lendemain.
+ */
+async function photosChanged(propertyId: string) {
+  const property = await prisma.property.update({
+    where: { id: propertyId },
+    data: { updatedAt: new Date() },
+    select: { status: true, isPublished: true },
+  })
+  await markSiteChanged(property)
+}
 
 // POST /api/properties/[id]/images - Créer les entrées en base après upload direct
 export async function POST(
@@ -64,8 +102,7 @@ export async function POST(
     // Créer les entrées en base de données
     interface ImageInput {
       url: string
-      alt?: string
-      filename?: string
+      caption?: string
       size?: number
       width?: number | null
       height?: number | null
@@ -75,8 +112,9 @@ export async function POST(
         prisma.propertyImage.create({
           data: {
             url: img.url,
-            // `??` et non `||` : une description vide reste vide.
-            alt: img.alt ?? img.filename?.replace(/\.[^/.]+$/, "") ?? "",
+            // Le site lit `caption`, les documents de l'admin lisent `alt`.
+            caption: img.caption?.trim() || null,
+            alt: img.caption?.trim() ?? "",
             order: startOrder + index,
             isMain: existingImagesCount === 0 && index === 0,
             propertyId: id,
@@ -87,6 +125,8 @@ export async function POST(
         })
       )
     )
+
+    await photosChanged(id)
 
     return NextResponse.json({
       success: true,
@@ -120,7 +160,7 @@ export async function GET(
 
     const images = await prisma.propertyImage.findMany({
       where: { propertyId: id },
-      orderBy: { order: "asc" },
+      orderBy: IMAGE_ORDER,
     })
 
     return NextResponse.json(images)
@@ -199,21 +239,9 @@ export async function DELETE(
       where: { id: imageId },
     })
 
-    // Si c'était l'image principale, définir la première image restante comme principale
-    if (image.isMain) {
-      const remainingImages = await prisma.propertyImage.findMany({
-        where: { propertyId: id },
-        orderBy: { order: "asc" },
-        take: 1,
-      })
-
-      if (remainingImages.length > 0) {
-        await prisma.propertyImage.update({
-          where: { id: remainingImages[0].id },
-          data: { isMain: true },
-        })
-      }
-    }
+    // La suivante remonte : elle devient la principale si c'était la première.
+    await saveOrder(await orderedIds(id))
+    await photosChanged(id)
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -225,8 +253,8 @@ export async function DELETE(
   }
 }
 
-// PATCH /api/properties/[id]/images - Mettre à jour une photo (principale,
-// ordre, description), ou l'ordre de toutes les photos avec `imageIds`
+// PATCH /api/properties/[id]/images - Changer l'ordre de toutes les photos
+// (`imageIds`), ou la description d'une seule (`imageId` et `caption`)
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -238,36 +266,30 @@ export async function PATCH(
 
   try {
     const { id } = await params
-    const body = await request.json()
-    const { imageId, isMain, order, alt, imageIds } = body
+    const { imageId, caption, imageIds } = await request.json()
 
     if (Array.isArray(imageIds)) {
-      const images = await prisma.propertyImage.findMany({
-        where: { propertyId: id, id: { in: imageIds } },
-        select: { id: true },
-      })
-      if (images.length === 0 || images.length !== imageIds.length) {
+      // Une liste incomplète laisserait deux photos au même rang.
+      const current = await orderedIds(id)
+      const complete =
+        current.length > 0 &&
+        imageIds.length === current.length &&
+        current.every((currentId) => imageIds.includes(currentId))
+      if (!complete) {
         return NextResponse.json(
-          { error: "Image non trouvée" },
-          { status: 404 }
+          { error: "Les photos de cette annonce ont changé. Rechargez la page." },
+          { status: 409 }
         )
       }
 
-      await prisma.$transaction(async (tx) => {
-        for (const [index, orderedId] of imageIds.entries()) {
-          await tx.propertyImage.update({
-            where: { id: orderedId },
-            data: { order: index },
-          })
-        }
-      })
-
+      await saveOrder(imageIds)
+      await photosChanged(id)
       return NextResponse.json({ success: true })
     }
 
-    if (!imageId) {
+    if (!imageId || typeof caption !== "string") {
       return NextResponse.json(
-        { error: "ID de l'image requis" },
+        { error: "Photo et description requises" },
         { status: 400 }
       )
     }
@@ -284,23 +306,12 @@ export async function PATCH(
       )
     }
 
-    // Si on définit une nouvelle image principale, retirer le flag des autres
-    if (isMain === true) {
-      await prisma.propertyImage.updateMany({
-        where: { propertyId: id, isMain: true },
-        data: { isMain: false },
-      })
-    }
-
-    // Mettre à jour l'image
+    const text = caption.trim()
     const updatedImage = await prisma.propertyImage.update({
       where: { id: imageId },
-      data: {
-        ...(isMain !== undefined && { isMain }),
-        ...(order !== undefined && { order }),
-        ...(typeof alt === "string" && { alt: alt.trim() }),
-      },
+      data: { caption: text || null, alt: text },
     })
+    await photosChanged(id)
 
     return NextResponse.json(updatedImage)
   } catch (error) {

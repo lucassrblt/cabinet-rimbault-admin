@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
+import Link from "next/link";
 import { FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,7 +61,6 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
     transactionType === "LOCATION" ||
     transactionType === "LOCATION_SAISONNIERE";
   const isShop = form.watch("propertyType") === "LOCAL_COMMERCIAL";
-  const isOccupied = form.watch("occupancyStatus") === "OCCUPE";
   const floorPlanUrl = form.watch("floorPlanUrl");
 
   return (
@@ -78,7 +78,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
                 transactionType === "LOCATION" ? "Charges *" : "Charges"
               }
               options={CHARGES_TYPE_OPTIONS}
-              help="Provision : montant ajusté chaque année selon les dépenses réelles. Forfait : montant fixe."
+              help="Provision : montant ajusté chaque année selon les dépenses réelles. Forfait : montant fixe, que le site ne sait pas encore afficher."
             />
             <InputField
               form={form}
@@ -86,7 +86,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
               label="Dépôt de garantie"
               type="number"
               unit="€"
-              help={siteHelp("900 €", "ligne masquée")}
+              help="Obligatoire pour publier. Exemple : 900 €"
             />
             <InputField
               form={form}
@@ -96,7 +96,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
               unit="€"
               help={siteHelp(
                 "496,10 € pour 41 m²",
-                "calculé avec le barème de l'agence",
+                "calculé avec le barème de l'agence, comme pour 0",
               )}
             />
             <InputField
@@ -107,7 +107,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
               unit="€"
               help={siteHelp(
                 "124,23 € pour 41 m², en plus du montant précédent",
-                "calculé avec le barème de l'agence",
+                "calculé avec le barème de l'agence, comme pour 0",
               )}
             />
             <InputField
@@ -132,8 +132,6 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
               options={OCCUPANCY_OPTIONS}
               help="Occupés : un locataire est en place."
             />
-            {isOccupied && (
-              <>
                 <InputField
                   form={form}
                   name="currentRent"
@@ -149,21 +147,19 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
                   type="date"
                   help={siteHelp("31/03/2029", "ligne masquée")}
                 />
-              </>
-            )}
           </div>
         </Section>
       )}
 
       <Section
         title="Textes du site"
-        description="Tout est facultatif. Le titre et la description de la première étape restent ceux des annonces."
+        description="Ce que les visiteurs lisent. Tout est facultatif : sous chaque champ, ce que le site affiche s'il est vide."
       >
         <div className="grid gap-5 sm:grid-cols-2">
           <InputField
             form={form}
             name="siteName"
-            label="Nom du bien"
+            label="Titre sur le site"
             help={siteHelp(
               "L'appartement au bow-window",
               "« 4 pièces de 89 m² »",
@@ -179,19 +175,20 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
         <TextareaField
           form={form}
           name="shortDescription"
-          label="Texte court"
+          label="Description courte"
           help={siteHelp(
             "Quatre pièces traversant, au calme, à deux pas du métro.",
-            "début de la description",
+            "l'année, l'étage et les annexes du bien. Visible sur l'accueil et dans la liste des biens",
           )}
         />
         <TextareaField
           form={form}
           name="sitePresentation"
-          label="Texte de présentation"
+          label="Description longue"
+          tall
           help={siteHelp(
             "Un appartement familial en double exposition…",
-            "le texte court, sinon la description",
+            "la description de la première étape, sans son titre ni les informations déjà dans la page",
           )}
         />
         <InputField
@@ -200,7 +197,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
           label="Repère"
           help={siteHelp(
             "Près du métro Gabriel Péri. N'écrivez pas l'adresse : ce texte est public",
-            "le quartier",
+            "le quartier. Visible sur l'accueil et dans la liste des biens",
           )}
         />
         <TextareaField
@@ -209,7 +206,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
           label="Autour du bien"
           help={siteHelp(
             "Proche des commerces, des écoles et du parc.",
-            "ligne masquée",
+            "la phrase « Proche… » de la description, si elle existe",
           )}
         />
         <div className="grid gap-5 sm:grid-cols-3">
@@ -222,24 +219,13 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
           <InputField form={form} name="highlight2" label="Point fort 2" />
           <InputField form={form} name="highlight3" label="Point fort 3" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <SelectField
-            form={form}
-            name="homeOrder"
-            label="Ordre à l'accueil"
-            numeric
-            emptyLabel="Aucun"
-            options={[
-              { value: "1", label: "1" },
-              { value: "2", label: "2" },
-              { value: "3", label: "3" },
-            ]}
-            help={siteHelp(
-              "1 pour le premier bien de l'accueil. Un seul bien par place",
-              "absent des trois premiers",
-            )}
-          />
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Les biens de l&apos;accueil et leur ordre se choisissent dans{" "}
+          <Link href="/home-page" className="underline underline-offset-2">
+            Page d&apos;accueil
+          </Link>
+          .
+        </p>
       </Section>
 
       <Section title="Option, annexes et travaux">
@@ -256,7 +242,7 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
             label="Prix de l'option"
             type="number"
             unit="€"
-            help={siteHelp("15 000 €", "ligne masquée")}
+            help={siteHelp("15 000 €", "le nom de l'option, sans prix")}
           />
           <InputField
             form={form}
@@ -284,14 +270,14 @@ export function SiteStep({ form, floorPlan, setFloorPlan }: SiteStepProps) {
 
       <Section
         title="Détail des pièces"
-        description="Les pièces s'affichent dans cet ordre. Sans pièce, le site masque la liste."
+        description="Le site dessine les pièces à l'échelle, dans cet ordre, à partir de deux pièces avec une surface. Sinon, il masque la section."
       >
         <RoomsField form={form} />
       </Section>
 
       <Section
         title="Plan du bien"
-        description="Image ou PDF. Sans plan, le site masque la section."
+        description="Image ou PDF, gardé dans l'admin. Le site ne l'affiche pas encore."
       >
         {floorPlan || floorPlanUrl ? (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">

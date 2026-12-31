@@ -1,0 +1,117 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+
+import { mockPrismaClient, resetPrismaMocks } from '../mocks/prisma'
+import { setAuthenticated, resetAuthMocks } from '../mocks/auth'
+
+import { GET, PUT } from '@/app/api/home-page/route'
+
+const listing = (id: string, over: object = {}) => ({
+  id,
+  reference: `ref-${id}`,
+  status: 'DISPONIBLE',
+  isPublished: true,
+  transactionType: 'VENTE',
+  homeOrder: null,
+  createdAt: new Date('2026-01-01'),
+  soldAt: null,
+  finance: { price: 200000 },
+  characteristics: { surface: 40, rooms: 2 },
+  images: [{ url: 'https://exemple.invalid/a.jpg' }],
+  ...over,
+})
+const sale = (id: string, soldAt: string | null, over: object = {}) =>
+  listing(id, { status: 'VENDU', soldAt: soldAt && new Date(soldAt), ...over })
+
+const put = (body: object) =>
+  PUT(new Request('http://localhost:3000/api/home-page', { method: 'PUT', body: JSON.stringify(body) }))
+
+/** Les biens en base : la recherche par identifiants les filtre. */
+function inDatabase(rows: ReturnType<typeof listing>[]) {
+  mockPrismaClient.property.findMany.mockImplementation(async ({ where }) =>
+    where.id
+      ? rows.filter((r) => where.id.in.includes(r.id) && (!where.status || r.status === where.status))
+      : rows
+  )
+}
+
+describe('/api/home-page', () => {
+  beforeEach(() => {
+    resetPrismaMocks()
+    resetAuthMocks()
+    setAuthenticated(true)
+  })
+
+  it('refuse un visiteur non connecté', async () => {
+    setAuthenticated(false)
+    expect((await GET()).status).toBe(401)
+    expect((await put({ propertyIds: [] })).status).toBe(401)
+    expect(mockPrismaClient.property.findMany).not.toHaveBeenCalled()
+  })
+
+  it('montre les ventes, et ce qui manque à celles qui sont absentes', async () => {
+    inDatabase([
+      sale('a', '2026-10-15'),
+      sale('sans-date', null),
+      sale('non-choisie', '2026-12-15', { isPublished: false }),
+      listing('en-ligne'),
+    ])
+    const { online, sales } = await (await GET()).json()
+
+    expect(online.map((p: { id: string }) => p.id)).toEqual(['en-ligne'])
+    expect(
+      sales.map((s: { id: string; shown: boolean; missing: string[] }) => [s.id, s.shown, s.missing.length])
+    ).toEqual([
+      ['non-choisie', false, 0],
+      ['a', true, 0],
+      ['sans-date', false, 1],
+    ])
+  })
+
+  it('échange deux places sans blocage et libère les autres', async () => {
+    inDatabase([listing('a', { homeOrder: 1 }), listing('b', { homeOrder: 2 }), listing('c')])
+    const response = await put({ propertyIds: ['b', 'a'] })
+
+    expect(response.status).toBe(200)
+    expect(mockPrismaClient.property.updateMany).toHaveBeenCalledWith({
+      where: { homeOrder: { not: null }, id: { notIn: ['b', 'a'] } },
+      data: { homeOrder: null },
+    })
+    expect(mockPrismaClient.property.update.mock.calls.map(([call]) => call)).toEqual([
+      { where: { id: 'b' }, data: { homeOrder: 1 } },
+      { where: { id: 'a' }, data: { homeOrder: 2 } },
+    ])
+    expect(mockPrismaClient.sitePublication.upsert).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['six biens', { propertyIds: ['1', '2', '3', '4', '5', '6'] }],
+    ['un doublon', { propertyIds: ['a', 'a'] }],
+    ['un bien supprimé', { propertyIds: ['inconnu'] }],
+    ['un bien hors ligne', { propertyIds: ['hors-ligne'] }],
+    ['un bien vendu en avant', { propertyIds: ['vendu'] }],
+    ['quatre ventes', { saleIds: ['1', '2', '3', '4'] }],
+    ['une vente sans date', { saleIds: ['sans-date'] }],
+    ['une vente qui n’en est pas une', { saleIds: ['a'] }],
+    ['rien', {}],
+  ])('refuse %s sans rien écrire', async (_, body) => {
+    inDatabase([
+      listing('a'),
+      listing('hors-ligne', { isPublished: false }),
+      sale('vendu', '2026-10-15'),
+      sale('sans-date', null),
+    ])
+    expect((await put(body)).status).toBe(400)
+    expect(mockPrismaClient.property.update).not.toHaveBeenCalled()
+    expect(mockPrismaClient.property.updateMany).not.toHaveBeenCalled()
+    expect(mockPrismaClient.sitePublication.upsert).not.toHaveBeenCalled()
+  })
+
+  it('choisir des ventes ne touche qu’aux biens vendus', async () => {
+    inDatabase([sale('a', '2026-10-15'), sale('b', '2026-11-15')])
+    expect((await put({ saleIds: ['a'] })).status).toBe(200)
+    expect(mockPrismaClient.property.updateMany.mock.calls.map(([call]) => call)).toEqual([
+      { where: { status: 'VENDU', isPublished: true, id: { notIn: ['a'] } }, data: { isPublished: false } },
+      { where: { id: { in: ['a'] }, isPublished: false }, data: { isPublished: true } },
+    ])
+  })
+})

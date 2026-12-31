@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import {
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -29,11 +30,12 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { AddressAutocomplete } from "../components/AddressAutocomplete";
-import { InputField } from "../components/fields";
+import { InputField, SelectField } from "../components/fields";
 import {
   PROPERTY_TYPE_OPTIONS,
   TRANSACTION_TYPE_OPTIONS,
   STATUS_OPTIONS,
+  FEES_PAYER_OPTIONS,
 } from "../constants";
 import { roundToNiceNumber } from "../utils";
 import type { PropertyFormData } from "../types";
@@ -102,6 +104,10 @@ export function GeneralInfoStep({
                   <FormControl>
                     <Input placeholder="AP-001" {...field} />
                   </FormControl>
+                  <FormDescription className="text-xs">
+                    Affichée sur le site. La changer change aussi l&apos;adresse
+                    de la page du bien.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -136,7 +142,11 @@ export function GeneralInfoStep({
                 name="soldAt"
                 label="Date de signature"
                 type="date"
-                help="Affichée avec la mention « Vendu » ou « Loué ». Si vide : la mention seule."
+                help={
+                  status === "VENDU"
+                    ? "Le site affiche le mois et l'année. Si vide : la vente n'apparaît pas sur l'accueil."
+                    : "Pas affichée sur le site."
+                }
               />
             )}
           </div>
@@ -153,6 +163,10 @@ export function GeneralInfoStep({
                     {...field}
                   />
                 </FormControl>
+                <FormDescription className="text-xs">
+                  Pour l&apos;admin, les affiches et les fiches. Le titre du site
+                  se règle à l&apos;étape « Textes du site ».
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -171,6 +185,10 @@ export function GeneralInfoStep({
                     {...field}
                   />
                 </FormControl>
+                <FormDescription className="text-xs">
+                  Pour les affiches et les fiches. Le site ne la reprend que si
+                  sa « Description longue » est vide.
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -332,30 +350,12 @@ export function GeneralInfoStep({
               )}
             />
             {!isRental && (
-            <FormField
-              control={form.control}
-              name="honorairesType"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Honoraires à charge de</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value ?? undefined}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionner" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="vendeur">Vendeur</SelectItem>
-                      <SelectItem value="acquereur">Acquéreur</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+              <SelectField
+                form={form}
+                name="honorairesType"
+                label="Honoraires à charge de"
+                options={FEES_PAYER_OPTIONS}
+              />
             )}
             {isRental ? null : honorairesType === "acquereur" ? (
               <FormField

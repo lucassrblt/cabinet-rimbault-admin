@@ -62,6 +62,10 @@ Other top-level models: `Evaluation` (estimation requests from the public form),
 
 All enums are in French (e.g., `VENTE`, `DISPONIBLE`, `APPARTEMENT`). The schema file is the source of truth for enum values.
 
+### The storefront, seen from the admin
+
+The site (`cabinet-rimbault-vitrine`) is static: a change is online only after a rebuild. `src/lib/site-rules.ts` mirrors its rules (what is online, home order, which sales are shown) — keep both in step. The first photo is always the main one: `order` and `isMain` are written together (`images` route). Home places (`homeOrder`) and shown sales are written only by `/api/home-page`, never by the property form. Any write that changes the site calls `markSiteChanged()`.
+
 ### File storage (Supabase Storage)
 
 Images, DPE/GES labels, and PDF documents are stored in Supabase Storage. Two clients exist in `src/lib/supabase.ts`:
@@ -95,5 +99,7 @@ Tests call the route handler directly (e.g., `import { GET } from '@/app/api/pro
 ## Environment Variables
 
 Required: `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_TOKEN`.
+
+`SITE_BUILD_HOOK_URL` (secret, server only: the Netlify build hook called by « Mettre le site à jour ») and `SITE_URL` (default `https://cabinet-rimbault.fr`) drive the site update button; without the first, the button explains it is not set up.
 
 `PUBLIC_API_KEY`, `RESEND_API_KEY` and `AGENCY_EMAIL_FROM` belong to the extracted public API (`cabinet-rimbault-api` repo). They no longer need to be set on the admin.

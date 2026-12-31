@@ -7,6 +7,7 @@ import { SidebarNavLink } from "@/components/admin/SidebarNavLink"
 import {
   LayoutDashboard,
   Building2,
+  PanelsTopLeft,
   Tags,
   FileText,
   Settings,
@@ -31,6 +32,11 @@ const navigation = [
     name: "Annonces",
     href: "/properties",
     icon: Building2,
+  },
+  {
+    name: "Page d'accueil",
+    href: "/home-page",
+    icon: PanelsTopLeft,
   },
   {
     name: "Estimations",
