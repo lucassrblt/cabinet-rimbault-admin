@@ -74,35 +74,6 @@ describe('Champs du site vitrine', () => {
     expect(updated()).not.toHaveProperty('homeOrder')
   })
 
-  it.each([
-    ['en ligne', { isPublished: true }, 1],
-    ['hors ligne', { isPublished: false }, 0],
-  ])('note que le site est à refaire pour un bien %s : %o', async (_, state, times) => {
-    mockPrismaClient.property.findUnique.mockResolvedValue({
-      ...mockFullProperty,
-      status: 'DISPONIBLE',
-      ...state,
-    })
-    mockPrismaClient.property.update.mockResolvedValue({
-      ...mockPropertyBase,
-      status: 'DISPONIBLE',
-      ...state,
-    })
-    await PUT(request('PUT', { title: 'Titre' }), params)
-    expect(mockPrismaClient.sitePublication.upsert).toHaveBeenCalledTimes(times)
-  })
-
-  it('enregistre l’annonce même si le suivi du site échoue', async () => {
-    mockPrismaClient.property.update.mockResolvedValue({
-      ...mockPropertyBase,
-      status: 'DISPONIBLE',
-      isPublished: true,
-    })
-    mockPrismaClient.sitePublication.upsert.mockRejectedValue(new Error('table absente'))
-    const response = await PUT(request('PUT', { title: 'Titre' }), params)
-    expect(response.status).toBe(200)
-  })
-
   it('refuse plus de trois points forts', async () => {
     const response = await POST(
       request('POST', { reference: 'X', highlights: ['1', '2', '3', '4'] })

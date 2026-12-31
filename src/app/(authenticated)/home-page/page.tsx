@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/select";
 import { SortableItem, SortableList } from "@/components/admin/Sortable";
 import { PROPERTY_TYPE_OPTIONS } from "@/components/admin/property-form/constants";
-import { notifySiteChanged } from "@/components/admin/site-changed";
 import { useToast } from "@/hooks/use-toast";
 import type { HomePage } from "@/lib/home-page";
 import {
@@ -145,10 +144,9 @@ export default function HomePageScreen() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setPage(result);
-      notifySiteChanged();
       toast({
         title: "Choix enregistré",
-        description: "Il sera sur le site à sa prochaine mise à jour.",
+        description: "Le site le montre dans quelques instants.",
       });
     } catch (error) {
       toast({

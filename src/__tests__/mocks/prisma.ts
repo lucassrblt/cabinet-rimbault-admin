@@ -88,12 +88,6 @@ export const mockPrismaClient = {
     update: vi.fn(),
     upsert: vi.fn(),
   },
-  sitePublication: {
-    findUnique: vi.fn(),
-    createMany: vi.fn(),
-    updateMany: vi.fn(),
-    upsert: vi.fn(),
-  },
   user: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
