@@ -57,9 +57,16 @@ async function photosChanged(propertyId: string) {
   const property = await prisma.property.update({
     where: { id: propertyId },
     data: { updatedAt: new Date() },
-    select: { status: true, isPublished: true },
+    select: {
+      status: true,
+      isPublished: true,
+      reference: true,
+      propertyType: true,
+      characteristics: { select: { rooms: true, roomsLabel: true } },
+    },
   })
-  refreshSite([property])
+  // Sans aucune photo, le bien quitte le site : sa page doit se fermer.
+  refreshSite([property], property)
 }
 
 // POST /api/properties/[id]/images - Créer les entrées en base après upload direct
