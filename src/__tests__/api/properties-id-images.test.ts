@@ -10,6 +10,9 @@ import { mockPropertyImages } from '../mocks/fixtures'
 
 import { GET, POST, DELETE, PATCH } from '@/app/api/properties/[id]/images/route'
 
+const savedOrder = () =>
+  mockPrismaClient.propertyImage.update.mock.calls.map(([call]) => [call.where.id, call.data])
+
 const paramsOf = (id: string) => ({ params: Promise.resolve({ id }) })
 
 describe('/api/properties/[id]/images', () => {
@@ -17,6 +20,10 @@ describe('/api/properties/[id]/images', () => {
     resetPrismaMocks()
     resetAuthMocks()
     resetSupabaseMocks()
+    mockPrismaClient.property.update.mockResolvedValue({
+      status: 'DISPONIBLE',
+      isPublished: true,
+    })
   })
 
   describe('GET', () => {
@@ -39,7 +46,7 @@ describe('/api/properties/[id]/images', () => {
       expect(data).toHaveLength(2)
       expect(mockPrismaClient.propertyImage.findMany).toHaveBeenCalledWith({
         where: { propertyId: 'prop-123' },
-        orderBy: { order: 'asc' },
+        orderBy: [{ isMain: 'desc' }, { order: 'asc' }],
       })
     })
 
@@ -102,8 +109,8 @@ describe('/api/properties/[id]/images', () => {
         method: 'POST',
         body: JSON.stringify({
           images: [
-            { url: 'https://x.jpg', alt: 'A', size: 1000 },
-            { url: 'https://y.jpg', filename: 'y.jpg', size: 2000 },
+            { url: 'https://x.jpg', caption: ' Séjour ', size: 1000 },
+            { url: 'https://y.jpg', size: 2000 },
           ],
         }),
       })
@@ -125,16 +132,23 @@ describe('/api/properties/[id]/images', () => {
         order: 1,
         isMain: false,
       })
-      // filename → alt
-      expect(mockPrismaClient.propertyImage.create.mock.calls[1][0].data.alt).toBe('y')
+      // Le site lit `caption`, l'admin `alt` : les deux portent la description.
+      expect(mockPrismaClient.propertyImage.create.mock.calls[0][0].data).toMatchObject({
+        caption: 'Séjour',
+        alt: 'Séjour',
+      })
+      expect(mockPrismaClient.propertyImage.create.mock.calls[1][0].data).toMatchObject({
+        caption: null,
+        alt: '',
+      })
     })
 
     it('limite à 20 images par propriété', async () => {
       setAuthenticated(true)
-      mockPrismaClient.property.findUnique.mockResolvedValue({
-        id: 'prop-123',
-        images: Array.from({ length: 18 }, (_, i) => ({ id: `img-${i}` })),
-      })
+      mockPrismaClient.property.findUnique.mockResolvedValue({ id: 'prop-123' })
+      mockPrismaClient.propertyImage.findMany.mockResolvedValue(
+        Array.from({ length: 18 }, (_, i) => ({ id: `img-${i}` }))
+      )
       mockPrismaClient.propertyImage.create.mockImplementation(async (args: { data: Record<string, unknown> }) => ({
         id: 'img-new',
         ...args.data,
@@ -233,7 +247,7 @@ describe('/api/properties/[id]/images', () => {
       })
     })
 
-    it('réassigne isMain si l\'image principale est supprimée', async () => {
+    it('fait remonter les suivantes : la première devient la principale', async () => {
       setAuthenticated(true)
       mockPrismaClient.propertyImage.findUnique.mockResolvedValue({
         id: 'img-1',
@@ -245,8 +259,8 @@ describe('/api/properties/[id]/images', () => {
       mockPrismaClient.propertyImage.delete.mockResolvedValue({})
       mockPrismaClient.propertyImage.findMany.mockResolvedValue([
         { id: 'img-2' },
+        { id: 'img-3' },
       ])
-      mockPrismaClient.propertyImage.update.mockResolvedValue({})
 
       const req = new Request(
         'http://localhost:3000/api/properties/prop-123/images?imageId=img-1',
@@ -254,10 +268,10 @@ describe('/api/properties/[id]/images', () => {
       )
       await DELETE(req, paramsOf('prop-123'))
 
-      expect(mockPrismaClient.propertyImage.update).toHaveBeenCalledWith({
-        where: { id: 'img-2' },
-        data: { isMain: true },
-      })
+      expect(savedOrder()).toEqual([
+        ['img-2', { order: 0, isMain: true }],
+        ['img-3', { order: 1, isMain: false }],
+      ])
     })
   })
 
@@ -288,52 +302,64 @@ describe('/api/properties/[id]/images', () => {
 
       const req = new Request('http://localhost:3000/api/properties/prop-123/images', {
         method: 'PATCH',
-        body: JSON.stringify({ imageId: 'missing', order: 3 }),
+        body: JSON.stringify({ imageId: 'missing', caption: 'Séjour' }),
       })
       const response = await PATCH(req, paramsOf('prop-123'))
       expect(response.status).toBe(404)
     })
 
-    it('met à jour l\'ordre sans toucher à isMain', async () => {
-      setAuthenticated(true)
-      mockPrismaClient.propertyImage.findUnique.mockResolvedValue({
-        id: 'img-1',
-        propertyId: 'prop-123',
-      })
-      mockPrismaClient.propertyImage.update.mockResolvedValue({ id: 'img-1', order: 3 })
+    const patch = (body: object) =>
+      PATCH(
+        new Request('http://localhost:3000/api/properties/prop-123/images', {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        }),
+        paramsOf('prop-123')
+      )
 
-      const req = new Request('http://localhost:3000/api/properties/prop-123/images', {
-        method: 'PATCH',
-        body: JSON.stringify({ imageId: 'img-1', order: 3 }),
-      })
-      const response = await PATCH(req, paramsOf('prop-123'))
+    it('écrit l’ordre et la photo principale ensemble, et date le bien', async () => {
+      setAuthenticated(true)
+      mockPrismaClient.propertyImage.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+
+      const response = await patch({ imageIds: ['c', 'a', 'b'] })
+
       expect(response.status).toBe(200)
-      expect(mockPrismaClient.propertyImage.updateMany).not.toHaveBeenCalled()
-      expect(mockPrismaClient.propertyImage.update).toHaveBeenCalledWith({
-        where: { id: 'img-1' },
-        data: { order: 3 },
-      })
+      expect(savedOrder()).toEqual([
+        ['c', { order: 0, isMain: true }],
+        ['a', { order: 1, isMain: false }],
+        ['b', { order: 2, isMain: false }],
+      ])
+      // Sans cette date, le site ne relirait pas la fiche avant le lendemain.
+      expect(mockPrismaClient.property.update.mock.calls[0][0].data.updatedAt).toBeInstanceOf(Date)
+      expect(mockPrismaClient.sitePublication.upsert).toHaveBeenCalled()
     })
 
-    it('définit une nouvelle image principale et retire l\'ancienne', async () => {
+    it.each([
+      ['incomplète', ['a']],
+      ['avec un doublon', ['a', 'a']],
+      ['avec la photo d’un autre bien', ['a', 'autre']],
+      ['vide', []],
+    ])('refuse une liste %s', async (_, imageIds) => {
       setAuthenticated(true)
-      mockPrismaClient.propertyImage.findUnique.mockResolvedValue({
-        id: 'img-1',
-        propertyId: 'prop-123',
-      })
-      mockPrismaClient.propertyImage.updateMany.mockResolvedValue({ count: 1 })
-      mockPrismaClient.propertyImage.update.mockResolvedValue({ id: 'img-1', isMain: true })
+      mockPrismaClient.propertyImage.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
 
-      const req = new Request('http://localhost:3000/api/properties/prop-123/images', {
-        method: 'PATCH',
-        body: JSON.stringify({ imageId: 'img-1', isMain: true }),
-      })
-      const response = await PATCH(req, paramsOf('prop-123'))
-      expect(response.status).toBe(200)
-      expect(mockPrismaClient.propertyImage.updateMany).toHaveBeenCalledWith({
-        where: { propertyId: 'prop-123', isMain: true },
-        data: { isMain: false },
-      })
+      expect((await patch({ imageIds })).status).toBe(409)
+      expect(mockPrismaClient.propertyImage.update).not.toHaveBeenCalled()
+    })
+
+    it('enregistre la description là où le site la lit, et l’efface', async () => {
+      setAuthenticated(true)
+      mockPrismaClient.propertyImage.findUnique.mockResolvedValue({ id: 'a', propertyId: 'prop-123' })
+
+      mockPrismaClient.propertyImage.update.mockResolvedValue({ id: 'a' })
+
+      expect((await patch({ imageId: 'a', caption: ' Séjour ' })).status).toBe(200)
+      expect((await patch({ imageId: 'a', caption: '' })).status).toBe(200)
+
+      expect(savedOrder()).toEqual([
+        ['a', { caption: 'Séjour', alt: 'Séjour' }],
+        ['a', { caption: null, alt: '' }],
+      ])
     })
   })
 })

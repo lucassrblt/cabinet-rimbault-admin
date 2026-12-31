@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
+import { IMAGE_ORDER } from "@/lib/image-order";
+import { markSiteChanged } from "@/lib/site-publication";
 import { deleteFolderFromStorage, BUCKETS } from "@/lib/supabase";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
 import {
   PropertyInputError,
-  checkHomeLimits,
   propertyDates,
   propertyRooms,
   propertySiteFields,
@@ -34,7 +35,7 @@ export async function GET(
         energy: true,
         copro: true,
         images: {
-          orderBy: { order: "asc" },
+          orderBy: IMAGE_ORDER,
         },
         documents: true,
         rooms_details: {
@@ -130,16 +131,6 @@ export async function PUT(
 
     // Mise à jour avec transaction pour assurer la cohérence
     const updatedProperty = await prisma.$transaction(async (tx) => {
-      await checkHomeLimits(
-        tx,
-        {
-          id,
-          isFeatured: propertyData.isFeatured,
-          homeOrder: siteFields.homeOrder,
-        },
-        existingProperty,
-      );
-
       // Mettre à jour la table principale
       const property = await tx.property.update({
         where: { id },
@@ -261,6 +252,8 @@ export async function PUT(
       return property;
     });
 
+    await markSiteChanged(existingProperty, updatedProperty);
+
     // Générer les labels DPE et GES si les données ont changé
     if (
       energy?.energyClass &&
@@ -323,7 +316,7 @@ export async function PUT(
         energy: true,
         copro: true,
         images: {
-          orderBy: { order: "asc" },
+          orderBy: IMAGE_ORDER,
         },
         documents: true,
         rooms_details: { orderBy: { order: "asc" } },
@@ -372,6 +365,8 @@ export async function DELETE(
       select: {
         id: true,
         reference: true,
+        status: true,
+        isPublished: true,
       },
     });
 
@@ -417,6 +412,7 @@ export async function DELETE(
     await prisma.property.delete({
       where: { id },
     });
+    await markSiteChanged(existingProperty);
 
     return NextResponse.json({
       success: true,

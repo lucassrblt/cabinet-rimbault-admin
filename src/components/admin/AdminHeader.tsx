@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { signOut } from "next-auth/react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { MobileSidebar } from "./MobileSidebar"
+import { SiteUpdateButton } from "./SiteUpdateButton"
 
 interface AdminHeaderProps {
   user: {
@@ -66,6 +67,8 @@ export function AdminHeader({ user }: AdminHeaderProps) {
 
         {/* Right side */}
         <div className="flex items-center gap-x-3 lg:gap-x-4">
+          <SiteUpdateButton />
+
           {/* Notifications */}
           <Button
             variant="ghost"

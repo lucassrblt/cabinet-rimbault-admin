@@ -5,8 +5,8 @@ export const FORM_STEPS: readonly FormStep[] = [
   { id: "general", label: "Informations générales", shortLabel: "Général" },
   { id: "details", label: "Détails du bien", shortLabel: "Détails" },
   { id: "dpe", label: "DPE & Énergie", shortLabel: "DPE" },
-  { id: "site", label: "Site internet", shortLabel: "Site" },
-  { id: "images", label: "Images", shortLabel: "Images" },
+  { id: "site", label: "Textes du site", shortLabel: "Site" },
+  { id: "images", label: "Photos et publication", shortLabel: "Photos" },
 ] as const;
 
 // Champs requis par étape pour la validation
@@ -36,6 +36,8 @@ export const STEP_REQUIRED_FIELDS: Record<StepId, (keyof PropertyFormData)[]> =
       "surfaceTerrain",
       "surfaceCarrez",
       "surfaceJardin",
+      "surfaceSejour",
+      "surfaceCuisine",
       "levelsCount",
       "rooms",
       "bedrooms",
@@ -68,7 +70,6 @@ export const STEP_REQUIRED_FIELDS: Record<StepId, (keyof PropertyFormData)[]> =
       "currentRent",
       "leaseEndDate",
       "optionPrice",
-      "homeOrder",
       "roomDetails",
     ],
     images: [],
@@ -91,11 +92,13 @@ export const DEFAULT_FORM_VALUES: Partial<PropertyFormData> = {
   hasGarage: false,
   hasCellar: false,
   hasElevator: false,
+  hasLoggia: false,
+  hasRoofTerrace: false,
+  hasBox: false,
   hasPool: false,
   isInCopro: false,
   coprProcedure: false,
   isPublished: false,
-  isFeatured: false,
   isExclusive: false,
   chargesIncluses: false,
   toiletsSeparate: false,
@@ -138,6 +141,9 @@ export const PROPERTY_TYPE_OPTIONS = [
   { value: "CAVE", label: "Cave" },
   { value: "LOFT", label: "Loft" },
   { value: "ATELIER", label: "Atelier" },
+  { value: "FERME", label: "Ferme" },
+  { value: "CHATEAU", label: "Château" },
+  { value: "PROPRIETE", label: "Propriété" },
   { value: "AUTRE", label: "Autre" },
 ];
 
@@ -199,6 +205,11 @@ export const HOT_WATER_OPTIONS = [
   { value: "SOLAIRE", label: "Solaire" },
 ];
 
+export const FEES_PAYER_OPTIONS = [
+  { value: "vendeur", label: "Vendeur" },
+  { value: "acquereur", label: "Acquéreur" },
+];
+
 export const CHARGES_TYPE_OPTIONS = [
   { value: "PROVISION", label: "Provision, régularisée chaque année" },
   { value: "FORFAIT", label: "Forfait" },
@@ -234,7 +245,10 @@ export const ROOM_TYPE_OPTIONS = [
   { value: "AUTRE", label: "Autre" },
 ];
 
-export const ENERGY_CLASSES = ["A", "B", "C", "D", "E", "F", "G"] as const;
+export const ENERGY_CLASS_OPTIONS = [
+  ...["A", "B", "C", "D", "E", "F", "G"].map((value) => ({ value, label: value })),
+  { value: "VIERGE", label: "Vierge" },
+];
 
 export const HEATING_TYPE_OPTIONS = [
   { value: "INDIVIDUEL", label: "Individuel" },

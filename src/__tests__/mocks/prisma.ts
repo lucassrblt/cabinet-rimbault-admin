@@ -7,6 +7,7 @@ export const mockPrismaClient = {
     findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     delete: vi.fn(),
     count: vi.fn(),
   },
@@ -87,6 +88,12 @@ export const mockPrismaClient = {
     update: vi.fn(),
     upsert: vi.fn(),
   },
+  sitePublication: {
+    findUnique: vi.fn(),
+    createMany: vi.fn(),
+    updateMany: vi.fn(),
+    upsert: vi.fn(),
+  },
   user: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
@@ -94,6 +101,7 @@ export const mockPrismaClient = {
     update: vi.fn(),
     delete: vi.fn(),
   },
+  $queryRaw: vi.fn(),
   $transaction: vi.fn((callback) => callback(mockPrismaClient)),
 }
 
@@ -119,4 +127,5 @@ export function resetPrismaMocks() {
   // Prisma renvoie toujours un tableau pour findMany : sans ce défaut, tout code
   // qui itère le résultat casse dès qu'un test ne mocke pas explicitement l'appel.
   mockPrismaClient.propertyDocument.findMany.mockResolvedValue([])
+  mockPrismaClient.propertyImage.findMany.mockResolvedValue([])
 }

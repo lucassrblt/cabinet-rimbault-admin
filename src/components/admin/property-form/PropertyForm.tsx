@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { ArrowLeft, ArrowRight, Save, Loader2 } from "lucide-react";
@@ -8,6 +8,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
+import { sortImages } from "@/lib/image-order";
+import { notifySiteChanged } from "@/components/admin/site-changed";
 
 // Local imports
 import { propertyFormResolver } from "./resolver";
@@ -30,6 +32,18 @@ import { DetailsStep } from "./steps/DetailsStep";
 import { EnergyStep } from "./steps/EnergyStep";
 import { SiteStep } from "./steps/SiteStep";
 import { ImagesStep } from "./steps/ImagesStep";
+import { ImageUploader, type Photo } from "./components/ImageUploader";
+import { SitePresence } from "./components/SitePresence";
+
+/** Photo choisie avant la création de l'annonce, envoyée à l'enregistrement. */
+type NewPhoto = Photo & { file: File };
+
+const toPhotos = (images?: PropertyImageData[] | null): Photo[] =>
+  sortImages(images ?? []).map(({ id, url, caption }) => ({
+    id,
+    url,
+    caption: caption ?? "",
+  }));
 
 export function PropertyForm({
   mode,
@@ -42,10 +56,11 @@ export function PropertyForm({
   // États principaux
   const [isLoading, setIsLoading] = useState(false);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
-  const [newImages, setNewImages] = useState<File[]>([]);
-  const [existingImages, setExistingImages] = useState<PropertyImageData[]>(
-    initialData?.images || [],
-  );
+  const [newPhotos, setNewPhotos] = useState<NewPhoto[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>(toPhotos(initialData?.images));
+  // Les actions sur les photos partent l'une après l'autre : sinon un ancien
+  // ordre pourrait arriver après le nouveau.
+  const photoQueue = useRef<Promise<void>>(Promise.resolve());
 
   // Plan choisi, envoyé à l'enregistrement
   const [floorPlan, setFloorPlan] = useState<File | null>(null);
@@ -76,7 +91,7 @@ export function PropertyForm({
       });
       // Mettre à jour les images existantes
       if (initialData.images) {
-        setExistingImages(initialData.images);
+        setPhotos(toPhotos(initialData.images));
       }
       // Volontairement, on n'initialise PAS previewDpeUrl / previewGesUrl avec
       // les documents existants : ces états ne portent que des aperçus
@@ -238,213 +253,154 @@ export function PropertyForm({
 
   const isLastStep = currentStep === FORM_STEPS.length - 1;
 
-  // Fonction pour uploader les images
-  async function uploadImages(targetPropertyId: string, files: File[]) {
-    if (files.length > 20) {
-      throw new Error(`Trop d'images à la fois. Maximum 20 images par upload.`);
-    }
-
-    let propertyReference: string;
-
-    if (mode === "edit" && initialData) {
-      propertyReference = initialData.reference;
-    } else {
-      propertyReference = form.getValues("reference");
-      if (!propertyReference) {
-        throw new Error(
-          "La référence de la propriété est requise pour uploader des images",
-        );
-      }
-    }
-
+  // Envoyer des photos, dans l'ordre reçu, à la suite de celles du bien
+  async function uploadPhotos(
+    targetPropertyId: string,
+    reference: string,
+    toSend: { file: File; caption: string }[],
+  ): Promise<{ images: PropertyImageData[]; failed: number }> {
     const { uploadMultipleImages } = await import("@/lib/image-upload");
-
     const { uploaded, failed } = await uploadMultipleImages(
-      files,
-      propertyReference,
-      (uploadedCount, total) => {
-        console.log(`📤 Upload: ${uploadedCount}/${total} images uploadées`);
-      },
+      toSend.map(({ file }) => file),
+      reference,
     );
 
-    if (uploaded.length === 0 && failed.length > 0) {
-      const errorDetails = failed
-        .map((e) => `- ${e.filename}: ${e.error}`)
-        .join("\n");
-      throw new Error(
-        `Aucune image n'a pu être uploadée.\n\nDétails:\n${errorDetails}`,
-      );
+    if (uploaded.length === 0) {
+      throw new Error("Aucune photo n'a pu être envoyée. Réessayez.");
     }
 
-    if (failed.length > 0) {
-      const errorDetails = failed
-        .map((e) => `- ${e.filename}: ${e.error}`)
-        .join("\n");
-      console.warn(
-        `⚠️ ${failed.length} image(s) n'ont pas pu être uploadées:\n${errorDetails}`,
-      );
-    }
-
+    // Une photo en échec ne doit pas décaler les descriptions des suivantes.
+    const captions = toSend.map(({ caption }) => caption);
+    const sent = toSend.map(({ file }) => file.name);
     const response = await fetch(`/api/properties/${targetPropertyId}/images`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        images: uploaded.map((img) => ({
-          url: img.url,
-          filename: img.filename,
-          size: img.size,
-          width: img.width,
-          height: img.height,
-          // La description se saisit ensuite ; le nom du fichier n'en est pas une.
-          alt: "",
-        })),
+        images: uploaded.map(({ url, filename, size, width, height }) => {
+          const index = sent.indexOf(filename);
+          sent[index] = "";
+          return { url, size, width, height, caption: captions[index] };
+        }),
       }),
     });
-
     const result = await response.json();
-
     if (!response.ok) {
-      throw new Error(
-        result.error || "Erreur lors de la création des entrées d'images",
-      );
+      throw new Error(result.error || "Les photos n'ont pas été enregistrées.");
     }
-
-    if (failed.length > 0) {
-      result.warning = `${failed.length} image(s) n'ont pas pu être uploadées`;
-      result.failed = failed.length;
-    }
-
-    return result;
+    return { images: result.images, failed: failed.length };
   }
 
-  // Supprimer une image existante
-  const deleteExistingImage = useCallback(
-    async (imageId: string) => {
-      if (!propertyId) return;
+  const showPhotoError = (error: unknown) => {
+    toast({
+      title: "Photos non enregistrées",
+      description:
+        error instanceof Error ? error.message : "Réessayez dans un instant.",
+      variant: "destructive",
+    });
+  };
 
+  // Après un échec, l'écran montre les photos telles qu'elles sont en base.
+  const reloadPhotos = async () => {
+    const response = await fetch(`/api/properties/${propertyId}/images`).catch(
+      () => null,
+    );
+    if (response?.ok) setPhotos(toPhotos(await response.json()));
+  };
+
+  // Annonce existante : l'écran change tout de suite, l'enregistrement suit.
+  const savePhotos = (next: Photo[], method: string, body?: object, query = "") => {
+    setPhotos(next);
+    const url = `/api/properties/${propertyId}/images`;
+    photoQueue.current = photoQueue.current.then(async () => {
       try {
-        const response = await fetch(
-          `/api/properties/${propertyId}/images?imageId=${imageId}`,
-          { method: "DELETE" },
-        );
+        const response = await fetch(url + query, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: body && JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+        notifySiteChanged();
+      } catch (error) {
+        showPhotoError(error);
+        await reloadPhotos();
+      }
+    });
+  };
 
-        if (!response.ok) {
-          throw new Error("Erreur lors de la suppression");
+  const addPhotos = async (files: File[]) => {
+    if (mode === "create") {
+      setNewPhotos((prev) => [
+        ...prev,
+        ...files.map((file) => ({
+          id: crypto.randomUUID(),
+          url: URL.createObjectURL(file),
+          caption: "",
+          file,
+        })),
+      ]);
+      return;
+    }
+
+    setIsUploadingImages(true);
+    try {
+      await photoQueue.current;
+      const { images, failed } = await uploadPhotos(
+        propertyId!,
+        initialData!.reference,
+        files.map((file) => ({ file, caption: "" })),
+      );
+      setPhotos((prev) => [...prev, ...toPhotos(images)]);
+      notifySiteChanged();
+      if (failed > 0) {
+        showPhotoError(new Error(`${failed} photo(s) n'ont pas pu être envoyées.`));
+      }
+    } catch (error) {
+      showPhotoError(error);
+      await reloadPhotos();
+    } finally {
+      setIsUploadingImages(false);
+    }
+  };
+
+  const reorder = <T extends Photo>(list: T[], ids: string[]) =>
+    ids.map((id) => list.find((photo) => photo.id === id)!);
+  const describe = <T extends Photo>(list: T[], id: string, caption: string) =>
+    list.map((photo) => (photo.id === id ? { ...photo, caption } : photo));
+
+  const photosField = (
+    <ImageUploader
+      photos={mode === "create" ? newPhotos : photos}
+      savesNow={mode === "edit"}
+      isUploading={isUploadingImages}
+      onAdd={addPhotos}
+      onReorder={(ids) =>
+        mode === "create"
+          ? setNewPhotos(reorder(newPhotos, ids))
+          : savePhotos(reorder(photos, ids), "PATCH", { imageIds: ids })
+      }
+      onDescribe={(id, caption) =>
+        mode === "create"
+          ? setNewPhotos(describe(newPhotos, id, caption))
+          : savePhotos(describe(photos, id, caption), "PATCH", {
+              imageId: id,
+              caption,
+            })
+      }
+      onDelete={(id) => {
+        if (mode === "create") {
+          const removed = newPhotos.find((photo) => photo.id === id);
+          if (removed) URL.revokeObjectURL(removed.url);
+          setNewPhotos(newPhotos.filter((photo) => photo.id !== id));
+        } else {
+          savePhotos(
+            photos.filter((photo) => photo.id !== id),
+            "DELETE",
+            undefined,
+            `?imageId=${id}`,
+          );
         }
-
-        setExistingImages((prev) => prev.filter((img) => img.id !== imageId));
-        toast({
-          title: "Image supprimée",
-          description: "L'image a été supprimée avec succès.",
-        });
-      } catch (error) {
-        console.error("Error deleting image:", error);
-        toast({
-          title: "Erreur",
-          description: "Impossible de supprimer l'image.",
-          variant: "destructive",
-        });
-      }
-    },
-    [propertyId, toast],
-  );
-
-  // Définir une image comme principale
-  const setMainImage = useCallback(
-    async (imageId: string) => {
-      if (!propertyId) return;
-
-      try {
-        const response = await fetch(`/api/properties/${propertyId}/images`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageId, isMain: true }),
-        });
-
-        if (!response.ok) {
-          throw new Error("Erreur lors de la mise à jour");
-        }
-
-        setExistingImages((prev) =>
-          prev.map((img) => ({
-            ...img,
-            isMain: img.id === imageId,
-          })),
-        );
-        toast({
-          title: "Image principale définie",
-          description: "L'image a été définie comme image principale.",
-        });
-      } catch (error) {
-        console.error("Error setting main image:", error);
-        toast({
-          title: "Erreur",
-          description: "Impossible de définir l'image principale.",
-          variant: "destructive",
-        });
-      }
-    },
-    [propertyId, toast],
-  );
-
-  // Changer l'ordre des photos : l'affichage bouge tout de suite, et revient en
-  // arrière si l'enregistrement échoue.
-  const moveImage = useCallback(
-    async (imageId: string, offset: -1 | 1) => {
-      if (!propertyId) return;
-      const from = existingImages.findIndex((img) => img.id === imageId);
-      const to = from + offset;
-      if (from < 0 || to < 0 || to >= existingImages.length) return;
-
-      const reordered = [...existingImages];
-      [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
-      setExistingImages(reordered);
-
-      try {
-        const response = await fetch(`/api/properties/${propertyId}/images`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageIds: reordered.map((img) => img.id) }),
-        });
-        if (!response.ok) throw new Error("Erreur lors de la mise à jour");
-      } catch (error) {
-        console.error("Error moving image:", error);
-        setExistingImages(existingImages);
-        toast({
-          title: "Erreur",
-          description: "Impossible de changer l'ordre des photos.",
-          variant: "destructive",
-        });
-      }
-    },
-    [propertyId, existingImages, toast],
-  );
-
-  // Enregistrer la description d'une photo
-  const describeImage = useCallback(
-    async (imageId: string, alt: string) => {
-      if (!propertyId) return;
-
-      try {
-        const response = await fetch(`/api/properties/${propertyId}/images`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageId, alt }),
-        });
-        if (!response.ok) throw new Error("Erreur lors de la mise à jour");
-        setExistingImages((prev) =>
-          prev.map((img) => (img.id === imageId ? { ...img, alt } : img)),
-        );
-      } catch (error) {
-        console.error("Error describing image:", error);
-        toast({
-          title: "Erreur",
-          description: "Impossible d'enregistrer la description de la photo.",
-          variant: "destructive",
-        });
-      }
-    },
-    [propertyId, toast],
+      }}
+    />
   );
 
   // Enregistrement refusé : revenir à la première étape en erreur
@@ -467,8 +423,8 @@ export function PropertyForm({
   async function onSubmit(data: PropertyFormData) {
     if (
       currentStep === FORM_STEPS.length - 1 &&
-      existingImages.length === 0 &&
-      newImages.length === 0
+      photos.length === 0 &&
+      newPhotos.length === 0
     ) {
       const confirmed = window.confirm(
         "Aucune image n'a été sélectionnée. Voulez-vous vraiment enregistrer l'annonce sans images ?",
@@ -510,49 +466,34 @@ export function PropertyForm({
       // Note: Les labels DPE et GES sont maintenant générés automatiquement côté serveur
       // dans les routes POST /api/properties et PUT /api/properties/[id]
 
-      const targetPropertyId = mode === "edit" ? propertyId : result.id;
-
-      // Upload des nouvelles images
-      if (newImages.length > 0 && targetPropertyId) {
+      // Photos d'une annonce qui vient d'être créée. En cas d'échec, l'annonce
+      // existe déjà : on l'ouvre pour renvoyer les photos, sans la recréer.
+      if (mode === "create" && newPhotos.length > 0) {
         setIsUploadingImages(true);
         try {
-          const uploadResult = await uploadImages(targetPropertyId, newImages);
-
-          if (uploadResult.images && uploadResult.images.length > 0) {
-            setExistingImages((prev) => [...prev, ...uploadResult.images]);
-            setNewImages([]);
-          }
-
-          if (uploadResult.warning) {
-            toast({
-              title: "Upload partiel",
-              description: uploadResult.warning,
-              variant: "destructive",
-            });
-          } else if (uploadResult.uploaded > 0) {
-            toast({
-              title: "Images uploadées",
-              description: `${uploadResult.uploaded} image(s) uploadée(s) avec succès.`,
-            });
+          const { failed } = await uploadPhotos(
+            result.id,
+            data.reference,
+            newPhotos,
+          );
+          if (failed > 0) {
+            throw new Error(`${failed} photo(s) n'ont pas pu être envoyées.`);
           }
         } catch (uploadError) {
           console.error("Error uploading images:", uploadError);
-          const errorMessage =
-            uploadError instanceof Error
-              ? uploadError.message
-              : "Erreur lors de l'upload des images";
-
           toast({
-            title: "Échec de l'upload",
-            description: errorMessage,
+            title: "Annonce créée, photos incomplètes",
+            description: `${uploadError instanceof Error ? uploadError.message : ""} Ajoutez-les depuis cette page.`,
             variant: "destructive",
           });
+          router.push(`/properties/${result.id}`);
           return;
         } finally {
           setIsUploadingImages(false);
         }
       }
 
+      notifySiteChanged();
       toast({
         title: mode === "edit" ? "Modifications enregistrées" : "Annonce créée",
         description:
@@ -615,16 +556,7 @@ export function PropertyForm({
         );
       case "images":
         return (
-          <ImagesStep
-            form={form}
-            existingImages={existingImages}
-            newImages={newImages}
-            setNewImages={setNewImages}
-            onDeleteImage={deleteExistingImage}
-            onSetMainImage={setMainImage}
-            onMoveImage={moveImage}
-            onDescribeImage={describeImage}
-          />
+          <ImagesStep form={form} photos={photosField} />
         );
       default:
         return null;
@@ -656,6 +588,10 @@ export function PropertyForm({
         </div>
       </div>
 
+      {mode === "edit" && initialData && (
+        <SitePresence property={{ ...initialData, images: photos }} />
+      )}
+
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
           {/* Indicateur d'étapes */}
@@ -667,7 +603,7 @@ export function PropertyForm({
                   type="button"
                   onClick={() => handleStepClick(index)}
                   className={`
-                    flex-1 px-4 py-2.5 text-sm font-medium rounded-md transition-all duration-200
+                    flex-1 px-1.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium rounded-md transition-all duration-200
                     ${
                       index === currentStep
                         ? "bg-card text-foreground shadow-sm"
@@ -686,7 +622,7 @@ export function PropertyForm({
           <div className="space-y-6">{renderStep()}</div>
 
           {/* Actions - Navigation entre étapes */}
-          <div className="flex justify-between items-center gap-3 pt-4 border-t border-border">
+          <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-border">
             <div className="flex gap-3">
               <Link href="/properties">
                 <Button type="button" variant="ghost">
@@ -695,7 +631,7 @@ export function PropertyForm({
               </Link>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap justify-end gap-3">
               {currentStep > 0 && (
                 <Button
                   type="button"
@@ -704,6 +640,23 @@ export function PropertyForm({
                 >
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   Précédent
+                </Button>
+              )}
+
+              {/* Pas de type « submit » : la touche Entrée enregistrerait tout. */}
+              {mode === "edit" && !isLastStep && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isLoading || isUploadingImages}
+                  onClick={form.handleSubmit(onSubmit, onInvalid)}
+                >
+                  {isLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-2 h-4 w-4" />
+                  )}
+                  Enregistrer
                 </Button>
               )}
 

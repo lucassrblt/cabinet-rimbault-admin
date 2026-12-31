@@ -3,13 +3,6 @@
 import { UseFormReturn } from "react-hook-form"
 import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   FormControl,
   FormDescription,
   FormField,
@@ -20,9 +13,9 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EnergyLabelsPreview } from "../components/EnergyLabelsPreview"
 import { EnergyConsistencyWarning } from "../components/EnergyConsistencyWarning"
-import { InputField } from "../components/fields"
-import { isEnergyOptional } from "../schema"
-import { ENERGY_CLASSES, HEATING_TYPE_OPTIONS, HEATING_ENERGY_OPTIONS } from "../constants"
+import { InputField, SelectField } from "../components/fields"
+import { isEnergyOptional, mustBeComplete } from "../schema"
+import { ENERGY_CLASS_OPTIONS, HEATING_TYPE_OPTIONS, HEATING_ENERGY_OPTIONS } from "../constants"
 import type { PropertyFormData, PropertyApiData } from "../types"
 
 interface EnergyStepProps {
@@ -52,13 +45,17 @@ export function EnergyStep({
   const gesClass = form.watch("gesClass")
   const propertyType = form.watch("propertyType")
   const optional = isEnergyOptional({ propertyType, energyClass, gesClass })
-  const star = optional ? "" : " *"
+  // Exigé pour publier seulement : l'étoile suit la règle du formulaire.
+  const star = optional || !mustBeComplete({ isPublished: form.watch("isPublished"), status: form.watch("status") }) ? "" : " *"
   // « Vierge » n'est proposé que pour un local commercial : un logement doit
   // avoir une classe. Un bien qui la porte déjà la garde.
   const classesFor = (current: string | null | undefined) =>
-    propertyType === "LOCAL_COMMERCIAL" || current === "VIERGE"
-      ? [...ENERGY_CLASSES, "VIERGE"]
-      : ENERGY_CLASSES
+    ENERGY_CLASS_OPTIONS.filter(
+      ({ value }) =>
+        value !== "VIERGE" ||
+        propertyType === "LOCAL_COMMERCIAL" ||
+        current === "VIERGE",
+    )
   const classHelp =
     propertyType === "LOCAL_COMMERCIAL"
       ? "« Vierge » si le diagnostic ne donne pas de classe"
@@ -73,37 +70,17 @@ export function EnergyStep({
           <CardDescription>
             {optional
               ? "Facultatif pour ce bien : remplissez ce que donne le diagnostic"
-              : "Informations obligatoires pour la vente ou la location"}
+              : "Obligatoire pour publier l'annonce, à la vente comme à la location"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-5 sm:grid-cols-2">
-            <FormField
-              control={form.control}
+            <SelectField
+              form={form}
               name="energyClass"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Classe énergie (DPE){star}</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionner" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {classesFor(energyClass).map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c === "VIERGE" ? "Vierge" : c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormDescription className="text-xs">
-                    {classHelp}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label={`Classe énergie (DPE)${star}`}
+              options={classesFor(energyClass)}
+              help={classHelp}
             />
             <FormField
               control={form.control}
@@ -162,32 +139,12 @@ export function EnergyStep({
             />
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
-            <FormField
-              control={form.control}
+            <SelectField
+              form={form}
               name="gesClass"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Classe GES{star}</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionner" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {classesFor(gesClass).map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c === "VIERGE" ? "Vierge" : c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormDescription className="text-xs">
-                    {classHelp}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label={`Classe GES${star}`}
+              options={classesFor(gesClass)}
+              help={classHelp}
             />
             <FormField
               control={form.control}
@@ -319,8 +276,14 @@ export function EnergyStep({
                   </FormControl>
                   <FormDescription className="text-xs">
                     Indiquée sur le DPE, souvent le 1er janvier de l&apos;année
-                    du diagnostic.
+                    du diagnostic. Le site affiche l&apos;année.
                   </FormDescription>
+                  {field.value && !/-(01-01|12-31)$/.test(field.value) && (
+                    <p className="text-xs text-amber-700">
+                      Le site n&apos;accepte qu&apos;un 1er janvier ou un 31
+                      décembre. Avec cette date, il affichera « à compléter ».
+                    </p>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -343,53 +306,17 @@ export function EnergyStep({
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-5 sm:grid-cols-2">
-            <FormField
-              control={form.control}
+            <SelectField
+              form={form}
               name="heatingType"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Type de chauffage</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionner" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {HEATING_TYPE_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="Type de chauffage"
+              options={HEATING_TYPE_OPTIONS}
             />
-            <FormField
-              control={form.control}
+            <SelectField
+              form={form}
               name="heatingEnergy"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Énergie de chauffage</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionner" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {HEATING_ENERGY_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="Énergie de chauffage"
+              options={HEATING_ENERGY_OPTIONS}
             />
           </div>
         </CardContent>

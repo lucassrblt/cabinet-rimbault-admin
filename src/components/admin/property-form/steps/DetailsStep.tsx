@@ -26,6 +26,21 @@ import {
 } from "../constants";
 import type { PropertyFormData } from "../types";
 
+const EQUIPMENT = [
+  ["hasBalcony", "Balcon"],
+  ["hasLoggia", "Loggia"],
+  ["hasTerrace", "Terrasse"],
+  ["hasRoofTerrace", "Toit-terrasse"],
+  ["hasGarden", "Jardin"],
+  ["hasParking", "Parking"],
+  ["hasGarage", "Garage"],
+  ["hasBox", "Box"],
+  ["hasCellar", "Cave"],
+  ["hasElevator", "Ascenseur"],
+] as const;
+
+const NOT_ON_SITE = "Pas affiché sur le site";
+
 interface DetailsStepProps {
   form: UseFormReturn<PropertyFormData>;
 }
@@ -292,6 +307,23 @@ export function DetailsStep({ form }: DetailsStepProps) {
               label="Surface Carrez"
               type="number"
               unit="m²"
+              help="Si vide : le site affiche la surface habitable"
+            />
+            <InputField
+              form={form}
+              name="surfaceSejour"
+              label="Surface du séjour"
+              type="number"
+              unit="m²"
+              help="Si vide : ligne masquée"
+            />
+            <InputField
+              form={form}
+              name="surfaceCuisine"
+              label="Surface de la cuisine"
+              type="number"
+              unit="m²"
+              help="Si vide : le type de cuisine seul"
             />
             <InputField
               form={form}
@@ -299,13 +331,14 @@ export function DetailsStep({ form }: DetailsStepProps) {
               label="Surface du jardin"
               type="number"
               unit="m²"
+              help={NOT_ON_SITE}
             />
             <InputField
               form={form}
               name="levelsCount"
               label="Niveaux du bien"
               type="number"
-              help="2 pour un duplex"
+              help="2 pour un duplex. Affiché à partir de 2"
             />
             <SelectField
               form={form}
@@ -324,12 +357,14 @@ export function DetailsStep({ form }: DetailsStepProps) {
               name="viewType"
               label="Vue"
               options={VIEW_TYPE_OPTIONS}
+              help={NOT_ON_SITE}
             />
             <SelectField
               form={form}
               name="hotWaterType"
               label="Eau chaude"
               options={HOT_WATER_OPTIONS}
+              help={NOT_ON_SITE}
             />
             <InputField
               form={form}
@@ -344,8 +379,24 @@ export function DetailsStep({ form }: DetailsStepProps) {
               name="toiletsSeparate"
               label="Toilettes séparées"
             />
-            <BooleanField form={form} name="hasDressing" label="Dressing" />
-            <BooleanField form={form} name="hasGuardian" label="Gardien" />
+            <BooleanField
+              form={form}
+              name="hasGuardian"
+              label="Gardien"
+              help="Affiché pour une vente en copropriété"
+            />
+            <BooleanField
+              form={form}
+              name="hasDressing"
+              label="Dressing"
+              help={NOT_ON_SITE}
+            />
+            <BooleanField
+              form={form}
+              name="hasPool"
+              label="Piscine"
+              help={NOT_ON_SITE}
+            />
           </div>
         </CardContent>
       </Card>
@@ -357,126 +408,9 @@ export function DetailsStep({ form }: DetailsStepProps) {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <FormField
-              control={form.control}
-              name="hasBalcony"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Balcon"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasTerrace"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Terrasse"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasGarden"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Jardin"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasParking"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Parking"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasGarage"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Garage"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasCellar"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Cave"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasElevator"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Ascenseur"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="hasPool"
-              render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <CheckboxField
-                      label="Piscine"
-                      checked={field.value}
-                      onChange={field.onChange}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
+            {EQUIPMENT.map(([name, label]) => (
+              <BooleanField key={name} form={form} name={name} label={label} />
+            ))}
           </div>
         </CardContent>
       </Card>
@@ -577,6 +511,7 @@ export function DetailsStep({ form }: DetailsStepProps) {
                     name="coprProcedureDetails"
                     label="Nature de la procédure"
                     placeholder="Recouvrement de charges impayées"
+                    help="Si vide : celle écrite dans la description, sinon « Oui »"
                   />
                 </div>
               )}

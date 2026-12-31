@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
+import { IMAGE_ORDER } from "@/lib/image-order";
+import { markSiteChanged } from "@/lib/site-publication";
 import { Prisma, TransactionType } from "@prisma/client";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
 import {
   PropertyInputError,
-  checkHomeLimits,
   propertyDates,
   propertyRooms,
   propertySiteFields,
@@ -85,7 +86,7 @@ export async function GET(request: Request) {
         energy: true,
         copro: true,
         images: {
-          orderBy: { order: "asc" },
+          orderBy: IMAGE_ORDER,
           take: 5,
         },
         documents: true,
@@ -130,11 +131,6 @@ export async function POST(request: Request) {
 
     // Création avec transaction pour assurer la cohérence
     const property = await prisma.$transaction(async (tx) => {
-      await checkHomeLimits(tx, {
-        isFeatured: propertyData.isFeatured,
-        homeOrder: siteFields.homeOrder,
-      });
-
       // Créer la propriété principale
       const newProperty = await tx.property.create({
         data: {
@@ -205,6 +201,8 @@ export async function POST(request: Request) {
 
       return newProperty;
     });
+
+    await markSiteChanged(property);
 
     // Générer les labels DPE et GES si les données sont fournies
     if (

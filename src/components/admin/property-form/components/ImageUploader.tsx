@@ -1,239 +1,223 @@
-"use client"
+"use client";
 
-import { useCallback } from "react"
-import { ArrowLeft, ArrowRight, ImagePlus, X, Star, Trash2 } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import type { PropertyImageData } from "../types"
+import { ImagePlus, Loader2, Star, Trash2 } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { SortableItem, SortableList } from "@/components/admin/Sortable";
+import { useToast } from "@/hooks/use-toast";
+
+export const MAX_IMAGES = 20;
+
+export interface Photo {
+  id: string;
+  url: string;
+  caption: string;
+}
 
 interface ImageUploaderProps {
-  existingImages: PropertyImageData[]
-  newImages: File[]
-  setNewImages: React.Dispatch<React.SetStateAction<File[]>>
-  onDeleteImage: (imageId: string) => Promise<void>
-  onSetMainImage: (imageId: string) => Promise<void>
-  onMoveImage: (imageId: string, offset: -1 | 1) => Promise<void>
-  onDescribeImage: (imageId: string, alt: string) => Promise<void>
-  maxImages?: number
+  /** Dans l'ordre du site : la première est la photo principale. */
+  photos: Photo[];
+  /** Vrai si chaque action est enregistrée tout de suite (annonce existante). */
+  savesNow: boolean;
+  isUploading: boolean;
+  onAdd: (files: File[]) => void;
+  onReorder: (ids: string[]) => void;
+  onDescribe: (id: string, caption: string) => void;
+  onDelete: (id: string) => void;
 }
 
 export function ImageUploader({
-  existingImages,
-  newImages,
-  setNewImages,
-  onDeleteImage,
-  onSetMainImage,
-  onMoveImage,
-  onDescribeImage,
-  maxImages = 20,
+  photos,
+  savesNow,
+  isUploading,
+  onAdd,
+  onReorder,
+  onDescribe,
+  onDelete,
 }: ImageUploaderProps) {
-  const { toast } = useToast()
-  const totalImages = existingImages.length + newImages.length
+  const { toast } = useToast();
+  const ids = photos.map((photo) => photo.id);
 
-  const handleImageDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/"))
-    const newTotal = existingImages.length + newImages.length + files.length
-    
-    if (newTotal > maxImages) {
+  const addFiles = (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    const room = MAX_IMAGES - photos.length;
+    if (files.length > room) {
       toast({
         title: "Limite atteinte",
-        description: `Vous ne pouvez pas ajouter plus de ${maxImages} images au total.`,
+        description: `${MAX_IMAGES} photos au plus par annonce.`,
         variant: "destructive",
-      })
-      const allowedCount = maxImages - existingImages.length - newImages.length
-      if (allowedCount > 0) {
-        setNewImages(prev => [...prev, ...files.slice(0, allowedCount)])
-      }
-      return
+      });
     }
-    setNewImages(prev => [...prev, ...files])
-  }, [existingImages.length, newImages.length, maxImages, setNewImages, toast])
-
-  const handleImageSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const files = Array.from(e.target.files).filter(f => f.type.startsWith("image/"))
-      const newTotal = existingImages.length + newImages.length + files.length
-      
-      if (newTotal > maxImages) {
-        toast({
-          title: "Limite atteinte",
-          description: `Vous ne pouvez pas ajouter plus de ${maxImages} images au total.`,
-          variant: "destructive",
-        })
-        const allowedCount = maxImages - existingImages.length - newImages.length
-        if (allowedCount > 0) {
-          setNewImages(prev => [...prev, ...files.slice(0, allowedCount)])
-        }
-        return
-      }
-      setNewImages(prev => [...prev, ...files])
-    }
-  }, [existingImages.length, newImages.length, maxImages, setNewImages, toast])
-
-  const removeNewImage = useCallback((index: number) => {
-    setNewImages(prev => prev.filter((_, i) => i !== index))
-  }, [setNewImages])
+    if (files.length > 0 && room > 0) onAdd(files.slice(0, room));
+  };
 
   return (
     <Card className="shadow-card">
       <CardHeader className="pb-4">
         <CardTitle className="text-base font-semibold">Photos du bien</CardTitle>
         <CardDescription>
-          Ajoutez jusqu&apos;à {maxImages} photos. Cliquez sur l&apos;étoile pour définir l&apos;image principale.
-          <span className="block mt-1 text-xs">
-            {totalImages}/{maxImages} images
+          Le site montre les photos dans cet ordre. La première est la photo
+          principale : on la voit sur l&apos;accueil et dans la liste des biens.
+          <span className="mt-1 block text-xs">
+            {photos.length} photo{photos.length > 1 ? "s" : ""} sur {MAX_IMAGES}
           </span>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Zone de drop */}
-        <div
-          className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 hover:bg-primary/5 transition-all cursor-pointer"
+        <label
+          className="block cursor-pointer rounded-lg border-2 border-dashed border-border p-6 text-center transition-all focus-within:border-primary hover:border-primary/50 hover:bg-primary/5"
           onDragOver={(e) => e.preventDefault()}
-          onDrop={handleImageDrop}
-          onClick={() => document.getElementById("image-input")?.click()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!isUploading) addFiles(e.dataTransfer.files);
+          }}
         >
           <input
-            id="image-input"
             type="file"
             accept="image/*"
             multiple
-            className="hidden"
-            onChange={handleImageSelect}
+            className="sr-only"
+            disabled={isUploading}
+            onChange={(e) => {
+              addFiles(e.target.files);
+              // Sans cela, choisir deux fois le même fichier ne fait rien.
+              e.target.value = "";
+            }}
           />
-          <ImagePlus className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-          <p className="text-foreground font-medium">
-            Glissez-déposez vos images ici
-          </p>
-          <p className="text-sm text-muted-foreground mt-1">
-            ou cliquez pour sélectionner des fichiers
-          </p>
-        </div>
+          {isUploading ? (
+            <Loader2 className="mx-auto mb-3 h-8 w-8 animate-spin text-primary" />
+          ) : (
+            <ImagePlus className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+          )}
+          <span className="block font-medium text-foreground">
+            {isUploading ? "Envoi des photos…" : "Ajouter des photos"}
+          </span>
+          <span className="mt-1 block text-sm text-muted-foreground">
+            Touchez ici, ou déposez vos fichiers. Elles se placent à la fin.
+          </span>
+        </label>
 
-        {/* Images existantes */}
-        {existingImages.length > 0 && (
+        {photos.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-foreground">Images enregistrées</h4>
-            <p className="text-xs text-muted-foreground">
-              L&apos;ordre et les descriptions sont enregistrés tout de suite. La description aide les visiteurs malvoyants et les moteurs de recherche.
+            <p className="text-sm text-muted-foreground">
+              Pour changer l&apos;ordre, faites glisser une photo par sa poignée.
+              Au clavier : Espace, les flèches, puis Espace.{" "}
+              {savesNow
+                ? "Tout est enregistré au fur et à mesure."
+                : "Tout sera envoyé quand vous enregistrerez l'annonce."}
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {existingImages.map((image, index) => (
-                <div key={image.id} className="space-y-2">
-                <div className="relative group aspect-square rounded-lg overflow-hidden border border-border">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={image.url}
-                    alt={image.alt || "Image du bien"}
-                    className="w-full h-full object-cover"
-                  />
-                  {image.isMain && (
-                    <span className="absolute top-2 left-2 bg-primary text-primary-foreground text-xs px-2 py-1 rounded font-medium flex items-center gap-1">
-                      <Star className="h-3 w-3 fill-current" />
-                      Principale
-                    </span>
-                  )}
-                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    {!image.isMain && (
-                      <button
-                        type="button"
-                        onClick={() => onSetMainImage(image.id)}
-                        className="bg-white text-foreground p-2 rounded-full hover:bg-primary hover:text-primary-foreground transition-colors"
-                        title="Définir comme principale"
-                      >
-                        <Star className="h-4 w-4" />
-                      </button>
+            <SortableList
+              ids={ids}
+              itemName="photo"
+              layout="grid"
+              disabled={isUploading}
+              onReorder={onReorder}
+            >
+              <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {photos.map((photo, index) => (
+                  <SortableItem
+                    key={photo.id}
+                    id={photo.id}
+                    handleLabel={`Déplacer la photo ${index + 1}`}
+                    className="overflow-hidden rounded-lg border border-border bg-card"
+                  >
+                    {(handle) => (
+                      <>
+                        <div className="relative aspect-[4/3] bg-muted">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={photo.url}
+                            alt={photo.caption || `Photo ${index + 1}`}
+                            draggable={false}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute left-2 top-2 rounded bg-foreground/80 px-2 py-1 text-xs font-medium text-background">
+                            {index === 0 ? "1 · Principale" : index + 1}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between p-1">
+                          {handle}
+                          <div className="flex">
+                            {index > 0 && (
+                              <button
+                                type="button"
+                                disabled={isUploading}
+                                aria-label={`Mettre la photo ${index + 1} en premier`}
+                                title="Mettre en premier"
+                                onClick={() =>
+                                  onReorder([
+                                    photo.id,
+                                    ...ids.filter((id) => id !== photo.id),
+                                  ])
+                                }
+                                className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <Star className="h-4 w-4" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isUploading}
+                              aria-label={`Supprimer la photo ${index + 1}`}
+                              title="Supprimer"
+                              onClick={() => {
+                                if (
+                                  !savesNow ||
+                                  window.confirm(
+                                    `Supprimer définitivement la photo ${index + 1} ?`,
+                                  )
+                                ) {
+                                  onDelete(photo.id);
+                                }
+                              }}
+                              className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="px-2 pb-2">
+                          <Input
+                            aria-label={`Description de la photo ${index + 1}`}
+                            placeholder="Ex. : Le séjour"
+                            defaultValue={photo.caption}
+                            onKeyDown={(e) => {
+                              // Entrée enregistre la description, pas toute l'annonce.
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const caption = e.target.value.trim();
+                              if (caption !== photo.caption) {
+                                onDescribe(photo.id, caption);
+                              }
+                            }}
+                          />
+                        </div>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onDeleteImage(image.id)}
-                      className="bg-white text-destructive p-2 rounded-full hover:bg-destructive hover:text-destructive-foreground transition-colors"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Avancer la photo ${index + 1}`}
-                    disabled={index === 0}
-                    onClick={() => onMoveImage(image.id, -1)}
-                    className="rounded p-1.5 hover:bg-muted disabled:opacity-30"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
-                  <span className="flex-1 text-center text-xs text-muted-foreground">{index + 1}</span>
-                  <button
-                    type="button"
-                    aria-label={`Reculer la photo ${index + 1}`}
-                    disabled={index === existingImages.length - 1}
-                    onClick={() => onMoveImage(image.id, 1)}
-                    className="rounded p-1.5 hover:bg-muted disabled:opacity-30"
-                  >
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-                <Input
-                  aria-label={`Description de la photo ${index + 1}`}
-                  placeholder="Séjour avec bow-window"
-                  defaultValue={image.alt ?? ""}
-                  onKeyDown={(e) => {
-                    // Entrée enregistre la description, pas toute l'annonce.
-                    if (e.key === "Enter") {
-                      e.preventDefault()
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  onBlur={(e) => {
-                    const alt = e.target.value.trim()
-                    if (alt !== (image.alt ?? "")) onDescribeImage(image.id, alt)
-                  }}
-                />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Nouvelles images (pas encore uploadées) */}
-        {newImages.length > 0 && (
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium text-foreground">
-              Nouvelles images à uploader
-              <span className="text-muted-foreground font-normal ml-2">
-                ({newImages.length} image{newImages.length > 1 ? "s" : ""})
-              </span>
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {newImages.map((image, index) => (
-                <div key={index} className="relative group aspect-square rounded-lg overflow-hidden border border-dashed border-primary/50 bg-primary/5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={URL.createObjectURL(image)}
-                    alt={`Nouvelle image ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-2 left-2 bg-primary/90 text-primary-foreground text-xs px-2 py-1 rounded">
-                    Nouveau
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeNewImage(index)}
-                    className="absolute top-2 right-2 bg-foreground/80 text-background p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
+                  </SortableItem>
+                ))}
+              </div>
+            </SortableList>
+            <p className="text-xs text-muted-foreground">
+              La description est facultative. Le site l&apos;utilise pour Google
+              et pour les visiteurs malvoyants. Si vide : le nom du bien et le
+              numéro de la photo.
+            </p>
           </div>
         )}
       </CardContent>
     </Card>
-  )
+  );
 }
-

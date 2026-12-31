@@ -113,7 +113,8 @@ export function TextareaField({
   label,
   help,
   placeholder,
-}: BaseProps & { placeholder?: string }) {
+  tall = false,
+}: BaseProps & { placeholder?: string; tall?: boolean }) {
   return (
     <FormField
       control={form.control}
@@ -124,7 +125,7 @@ export function TextareaField({
           <FormControl>
             <Textarea
               placeholder={placeholder}
-              className="min-h-[80px] resize-y"
+              className={`resize-y ${tall ? "min-h-[180px]" : "min-h-[80px]"}`}
               name={field.name}
               ref={field.ref}
               onBlur={field.onBlur}
