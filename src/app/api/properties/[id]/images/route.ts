@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/api-auth"
 import { deleteFromStorage, BUCKETS } from "@/lib/supabase"
 import { IMAGE_ORDER } from "@/lib/image-order"
-import { refreshSite } from "@/lib/site-refresh"
 
 // Augmenter le timeout pour les opérations multiples (60 secondes)
 export const maxDuration = 60
@@ -51,22 +50,13 @@ async function orderedIds(
 }
 
 /**
- * Date le bien après un changement de photo, et prévient le site.
+ * Date le bien après un changement de photo.
  */
 async function photosChanged(propertyId: string) {
-  const property = await prisma.property.update({
+  await prisma.property.update({
     where: { id: propertyId },
     data: { updatedAt: new Date() },
-    select: {
-      status: true,
-      isPublished: true,
-      reference: true,
-      propertyType: true,
-      characteristics: { select: { rooms: true, roomsLabel: true } },
-    },
   })
-  // Sans aucune photo, le bien quitte le site : sa page doit se fermer.
-  refreshSite([property], property)
 }
 
 // POST /api/properties/[id]/images - Créer les entrées en base après upload direct

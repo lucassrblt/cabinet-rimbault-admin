@@ -64,7 +64,7 @@ All enums are in French (e.g., `VENTE`, `DISPONIBLE`, `APPARTEMENT`). The schema
 
 ### The storefront, seen from the admin
 
-The site (`cabinet-rimbault-vitrine`) reads the public API while online: a change shows a few seconds after saving. `src/lib/site-rules.ts` mirrors its rules (what is online, home order, which sales are shown) — keep both in step. The first photo is always the main one: `order` and `isMain` are written together (`images` route). Home places (`homeOrder`) and shown sales are written only by `/api/home-page`, never by the property form. Any write that changes the site calls `refreshSite()` (`src/lib/site-refresh.ts`), which asks the site to redo its pages; if that call is lost, the site re-reads the API by itself when visited (at most once a minute).
+The site (`cabinet-rimbault-vitrine`) reads the public API while online: a change shows about a minute after saving, sometimes after reloading the page twice. Nothing tells the site: it re-reads the API when visited. `src/lib/site-rules.ts` mirrors its rules (what is online, home order, which sales are shown) — keep both in step. The first photo is always the main one: `order` and `isMain` are written together (`images` route). Home places (`homeOrder`) and shown sales are written only by `/api/home-page`, never by the property form.
 
 ### File storage (Supabase Storage)
 
@@ -99,7 +99,5 @@ Tests call the route handler directly (e.g., `import { GET } from '@/app/api/pro
 ## Environment Variables
 
 Required: `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_TOKEN`.
-
-`SITE_REFRESH_TOKEN` (secret, server only: same value on the site) and `SITE_URL` (default `https://cabinet-rimbault.fr`) let the admin tell the site that a listing changed.
 
 `PUBLIC_API_KEY`, `RESEND_API_KEY` and `AGENCY_EMAIL_FROM` belong to the extracted public API (`cabinet-rimbault-api` repo). They no longer need to be set on the admin.

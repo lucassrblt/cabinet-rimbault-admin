@@ -48,7 +48,7 @@ export function ImagesStep({ form, photos }: ImagesStepProps) {
                 <FormDescription className="ml-6">
                   {isSold
                     ? "La vente peut apparaître dans « Nos dernières ventes », sur l'accueil"
-                    : "L'annonce sera sur le site quelques instants après l'enregistrement"}
+                    : "Visible sur le site une minute environ après l'enregistrement. Il faut parfois recharger la page deux fois"}
                 </FormDescription>
               </FormItem>
             )}

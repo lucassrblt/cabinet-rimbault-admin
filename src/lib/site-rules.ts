@@ -40,17 +40,6 @@ const time = (date: SiteDate) => (date ? new Date(date).getTime() : 0);
 export const isClosed = (status: unknown) =>
   status === "VENDU" || status === "LOUE" || status === "ARCHIVE";
 
-/** Vrai si modifier ce bien peut changer une page du site. */
-export function isOnSite(property?: {
-  status: string;
-  isPublished: boolean;
-} | null): boolean {
-  return Boolean(
-    property?.isPublished &&
-      (property.status === "VENDU" || ONLINE_STATUSES.includes(property.status)),
-  );
-}
-
 /** Ce qui empêche un bien à vendre ou à louer d'être en ligne. Vide : il l'est. */
 export function whyNotOnline(property: SiteProperty): string[] {
   const { finance, characteristics, images, transactionType } = property;

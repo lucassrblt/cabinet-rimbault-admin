@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import { readHomePage, saveHomePlaces, saveSale } from "@/lib/home-page";
 import { PropertyInputError } from "@/lib/property-write";
-import { refreshSite } from "@/lib/site-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +34,6 @@ export async function PUT(request: Request) {
     }
     if (propertyIds !== undefined) await saveHomePlaces(propertyIds);
     if (saleId !== undefined) await saveSale(saleId, shown);
-    refreshSite([{ status: "DISPONIBLE", isPublished: true }]);
 
     return NextResponse.json(await readHomePage());
   } catch (error) {
