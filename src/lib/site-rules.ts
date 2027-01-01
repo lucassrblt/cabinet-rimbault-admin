@@ -1,6 +1,6 @@
 /**
  * Ce que le site montre, et pourquoi un bien n'y est pas. Copie des règles de
- * la vitrine (`scripts/annonces.mjs` et `scripts/traduire.mjs`) : les deux
+ * la vitrine (`scripts/lire.mjs` et `scripts/traduire.mjs`) : les deux
  * doivent changer ensemble. Sans accès à la base : utilisable à l'écran.
  */
 

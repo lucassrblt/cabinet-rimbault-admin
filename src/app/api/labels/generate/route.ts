@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
+import { refreshSite } from "@/lib/site-refresh";
 import { EnergyClass } from "@prisma/client";
 import { upsertPropertyDocument } from "@/lib/documents";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels";
@@ -201,6 +202,8 @@ export async function POST(request: Request) {
         documents: true,
       },
     });
+
+    refreshSite([updatedProperty]);
 
     // Return label data for PDF generation on client
     // The client will generate the PDF and call the upload-pdf endpoint

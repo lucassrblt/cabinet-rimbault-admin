@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { sortImages } from "@/lib/image-order";
-import { notifySiteChanged } from "@/components/admin/site-changed";
 
 // Local imports
 import { propertyFormResolver } from "./resolver";
@@ -319,7 +318,6 @@ export function PropertyForm({
           body: body && JSON.stringify(body),
         });
         if (!response.ok) throw new Error((await response.json()).error);
-        notifySiteChanged();
       } catch (error) {
         showPhotoError(error);
         await reloadPhotos();
@@ -350,7 +348,6 @@ export function PropertyForm({
         files.map((file) => ({ file, caption: "" })),
       );
       setPhotos((prev) => [...prev, ...toPhotos(images)]);
-      notifySiteChanged();
       if (failed > 0) {
         showPhotoError(new Error(`${failed} photo(s) n'ont pas pu être envoyées.`));
       }
@@ -493,7 +490,6 @@ export function PropertyForm({
         }
       }
 
-      notifySiteChanged();
       toast({
         title: mode === "edit" ? "Modifications enregistrées" : "Annonce créée",
         description:

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
 import { IMAGE_ORDER } from "@/lib/image-order";
-import { markSiteChanged } from "@/lib/site-publication";
+import { refreshSite } from "@/lib/site-refresh";
 import { deleteFolderFromStorage, BUCKETS } from "@/lib/supabase";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
 import {
@@ -252,7 +252,7 @@ export async function PUT(
       return property;
     });
 
-    await markSiteChanged(existingProperty, updatedProperty);
+    refreshSite([existingProperty, updatedProperty], existingProperty);
 
     // Générer les labels DPE et GES si les données ont changé
     if (
@@ -367,6 +367,8 @@ export async function DELETE(
         reference: true,
         status: true,
         isPublished: true,
+        propertyType: true,
+        characteristics: { select: { rooms: true, roomsLabel: true } },
       },
     });
 
@@ -412,7 +414,7 @@ export async function DELETE(
     await prisma.property.delete({
       where: { id },
     });
-    await markSiteChanged(existingProperty);
+    refreshSite([existingProperty], existingProperty);
 
     return NextResponse.json({
       success: true,

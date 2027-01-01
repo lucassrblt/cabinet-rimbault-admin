@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/api-auth";
 import { IMAGE_ORDER } from "@/lib/image-order";
-import { markSiteChanged } from "@/lib/site-publication";
+import { refreshSite } from "@/lib/site-refresh";
 import { Prisma, TransactionType } from "@prisma/client";
 import { autoGenerateEnergyLabels } from "@/lib/energy-labels/auto-generate";
 import {
@@ -202,7 +202,7 @@ export async function POST(request: Request) {
       return newProperty;
     });
 
-    await markSiteChanged(property);
+    refreshSite([property]);
 
     // Générer les labels DPE et GES si les données sont fournies
     if (

@@ -1,7 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 import { mockPrismaClient, resetPrismaMocks } from '../mocks/prisma'
 import { setAuthenticated, resetAuthMocks } from '../mocks/auth'
+
+const { refreshSite } = vi.hoisted(() => ({ refreshSite: vi.fn() }))
+vi.mock('@/lib/site-refresh', () => ({ refreshSite }))
+
 import {
   mockDeleteFromStorage,
   resetSupabaseMocks,
@@ -329,9 +333,8 @@ describe('/api/properties/[id]/images', () => {
         ['a', { order: 1, isMain: false }],
         ['b', { order: 2, isMain: false }],
       ])
-      // Sans cette date, le site ne relirait pas la fiche avant le lendemain.
       expect(mockPrismaClient.property.update.mock.calls[0][0].data.updatedAt).toBeInstanceOf(Date)
-      expect(mockPrismaClient.sitePublication.upsert).toHaveBeenCalled()
+      expect(refreshSite).toHaveBeenCalled()
     })
 
     it.each([
