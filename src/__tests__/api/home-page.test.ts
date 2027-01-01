@@ -1,10 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 
 import { mockPrismaClient, resetPrismaMocks } from '../mocks/prisma'
 import { setAuthenticated, resetAuthMocks } from '../mocks/auth'
-
-const { refreshSite } = vi.hoisted(() => ({ refreshSite: vi.fn() }))
-vi.mock('@/lib/site-refresh', () => ({ refreshSite }))
 
 import { GET, PUT } from '@/app/api/home-page/route'
 
@@ -85,7 +82,6 @@ describe('/api/home-page', () => {
       { where: { id: 'b' }, data: { homeOrder: 1 } },
       { where: { id: 'a' }, data: { homeOrder: 2 } },
     ])
-    expect(refreshSite).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -108,7 +104,6 @@ describe('/api/home-page', () => {
     expect((await put(body)).status).toBe(400)
     expect(mockPrismaClient.property.update).not.toHaveBeenCalled()
     expect(mockPrismaClient.property.updateMany).not.toHaveBeenCalled()
-    expect(refreshSite).not.toHaveBeenCalled()
   })
 
   it('retirer une vente ne touche pas aux autres : la suivante remonte', async () => {

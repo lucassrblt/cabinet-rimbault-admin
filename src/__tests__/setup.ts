@@ -10,12 +10,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// `after` n'existe que pendant une vraie requête : ici, il s'exécute tout de suite
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
-  after: (task: () => unknown) => void task(),
-}))
-
 // Mock environment variables
 process.env.NEXTAUTH_SECRET = 'test-secret'
 process.env.NEXTAUTH_URL = 'http://localhost:3000'

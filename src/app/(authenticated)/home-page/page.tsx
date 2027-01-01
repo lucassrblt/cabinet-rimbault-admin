@@ -146,7 +146,7 @@ export default function HomePageScreen() {
       setPage(result);
       toast({
         title: "Choix enregistré",
-        description: "Le site le montre dans quelques instants.",
+        description: "Visible sur le site après une minute environ. Il faut parfois recharger la page deux fois.",
       });
     } catch (error) {
       toast({

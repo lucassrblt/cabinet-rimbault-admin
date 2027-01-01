@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
 import {
-  isOnSite,
   onlineProperties,
   salesOnHome,
   whyNotOnline,
@@ -60,13 +59,5 @@ describe('règles du site', () => {
       { ...online, id: 'pas-vendu', soldAt: '2026-12-15' },
     ]
     expect(ids(salesOnHome(list))).toEqual(['juin', 'mai', 'avril'])
-  })
-
-  it('ne compte pas un bien hors ligne comme une page à refaire', () => {
-    expect(isOnSite(online)).toBe(true)
-    expect(isOnSite({ status: 'VENDU', isPublished: true })).toBe(true)
-    expect(isOnSite({ status: 'ARCHIVE', isPublished: true })).toBe(false)
-    expect(isOnSite({ status: 'DISPONIBLE', isPublished: false })).toBe(false)
-    expect(isOnSite(null)).toBe(false)
   })
 })
